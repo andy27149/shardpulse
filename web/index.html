@@ -3,7 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ShardPulse — Self-Hosted Playwright Dynamic Sharding &amp; Flaky Quarantine</title>
+  <title>ShardPulse — Self-Hosted Playwright Dynamic Sharding &amp; Visual Diff</title>
+  <meta name="description" content="Self-hosted Playwright dynamic CI sharding orchestrator, zero-cloud visual diff approval (Lost Pixel / Percy replacement), flaky auto-quarantine, same-origin Trace Viewer, and private local MCP endpoint." />
+  <meta property="og:title" content="ShardPulse — Self-Hosted Playwright Dynamic Sharding &amp; Visual Diff" />
+  <meta property="og:description" content="Dynamic duration-based CI sharding, self-hosted visual diff approval, flaky test quarantine, and same-origin Trace Viewer inside your own VPC." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23090d14'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%2338bdf8'/%3E%3C/svg%3E" />
   <style>
     :root {
       --bg: #090d14;
@@ -22,32 +27,35 @@
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
     .container { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
-    nav { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; border-bottom: 1px solid var(--border); }
+    nav { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 12px; }
     .logo { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; color: var(--text); }
     .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
-    .nav-links { display: flex; gap: 20px; align-items: center; font-size: 14px; }
-    .hero { padding: 72px 0 56px; text-align: center; }
+    .nav-links { display: flex; gap: 18px; align-items: center; font-size: 14px; flex-wrap: wrap; }
+    .hero { padding: 64px 0 48px; text-align: center; }
     .pill { display: inline-block; font-family: var(--mono); font-size: 12px; color: var(--accent); background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.3); padding: 4px 12px; border-radius: 999px; margin-bottom: 18px; }
-    h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.12; letter-spacing: -0.03em; margin: 0 auto 18px; max-width: 820px; }
-    .sub { font-size: 18px; color: var(--muted); max-width: 680px; margin: 0 auto 30px; }
+    h1 { font-size: clamp(30px, 5vw, 50px); line-height: 1.12; letter-spacing: -0.03em; margin: 0 auto 18px; max-width: 840px; }
+    .sub { font-size: 17px; color: var(--muted); max-width: 700px; margin: 0 auto 24px; }
+    .cmd-box { max-width: 740px; margin: 0 auto 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; font-family: var(--mono); font-size: 12.5px; color: #cbd5e1; text-align: left; overflow-x: auto; }
     .cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
     .btn { padding: 12px 22px; border-radius: 8px; font-weight: 700; font-size: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); display: inline-block; }
     .btn.primary { background: var(--accent); color: #05131f; border-color: var(--accent); }
-    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 40px 0 64px; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 36px 0 48px; }
     .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px; text-align: left; }
-    .stat .val { font-family: var(--mono); font-size: 28px; font-weight: 800; color: var(--accent); }
+    .stat .val { font-family: var(--mono); font-size: 26px; font-weight: 800; color: var(--accent); }
     .stat .lbl { font-size: 13px; color: var(--muted); margin-top: 4px; }
     section { padding: 48px 0; border-top: 1px solid var(--border); }
     h2 { font-size: 28px; letter-spacing: -0.02em; margin: 0 0 12px; }
-    .lead { color: var(--muted); margin: 0 0 28px; max-width: 720px; }
+    .lead { color: var(--muted); margin: 0 0 24px; max-width: 760px; }
     .cards-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px; }
     .card h3 { margin: 0 0 8px; font-size: 17px; }
     .card p { margin: 0; color: var(--muted); font-size: 14px; }
+    .roi-box { background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.3); border-radius: 10px; padding: 16px 20px; margin-bottom: 24px; font-size: 14px; color: #dbeafe; }
     table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-    th, td { padding: 12px 16px; border-bottom: 1px solid var(--border); text-align: left; font-size: 14px; }
-    th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; background: var(--surface-2); }
+    th, td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; font-size: 13.5px; }
+    th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; background: var(--surface-2); }
     .mono { font-family: var(--mono); }
+    .note { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
     .price-card { display: flex; flex-direction: column; justify-content: space-between; }
     .price-card.featured { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(56,189,248,0.25); }
     .price { font-family: var(--mono); font-size: 36px; font-weight: 800; margin: 12px 0; }
@@ -55,121 +63,128 @@
     ul.feats { list-style: none; padding: 0; margin: 14px 0 24px; font-size: 14px; color: var(--muted); }
     ul.feats li { margin-bottom: 8px; }
     ul.feats li::before { content: "✓ "; color: var(--green); font-weight: 700; }
-    footer { border-top: 1px solid var(--border); padding: 36px 0 56px; color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+    footer { border-top: 1px solid var(--border); padding: 36px 0 56px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 14px; }
+    .footer-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
     @media (max-width: 820px) { .stats, .cards-3 { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
   <div class="container">
     <nav>
-      <a class="logo" href="./index.html"><span class="dot"></span> ShardPulse</a>
+      <a class="logo" href="/"><span class="dot"></span> ShardPulse</a>
       <div class="nav-links">
         <a href="#benchmark">Benchmark</a>
         <a href="#compare">Compare</a>
         <a href="#pricing">Pricing</a>
-        <a href="./docs.html">Docs</a>
+        <a href="/docs">Docs</a>
         <a href="https://github.com/andy27149/shardpulse" target="_blank" rel="noopener">GitHub</a>
         <a class="btn" style="padding:7px 14px;" href="#pricing">Get License</a>
       </div>
     </nav>
 
     <header class="hero">
-      <div class="pill">Self-Hosted Open-Core &bull; Dynamic Sharding + Visual Diff &bull; 75 MB RAM</div>
-      <h1>Cut Playwright CI time up to 46% &amp; replace cloud visual diff — inside your VPC.</h1>
-      <p class="sub">Dynamic duration-based CI sharding, automated flaky-test quarantine, zero-cloud visual regression approval (built-in Lost Pixel / Percy replacement), same-origin Trace Viewer, and a private local MCP endpoint. One flat price per instance. Unlimited seats.</p>
+      <div class="pill">Self-Hosted Open-Core &bull; Dynamic Sharding + Visual Diff &bull; Zero External Server Deps</div>
+      <h1>Cut skewed Playwright CI time &amp; replace cloud visual diff — inside your VPC.</h1>
+      <p class="sub">Dynamic duration-based CI sharding, zero-cloud visual regression approval (built-in replacement for shut-down Lost Pixel and cloud Percy/Chromatic), automated flaky-test quarantine, same-origin Trace Viewer, and a private local MCP endpoint. Flat per-instance pricing. Unlimited seats.</p>
+      <div class="cmd-box">docker run -d --name shardpulse -p 4100:4100 -v shardpulse_data:/data ghcr.io/andy27149/shardpulse:latest</div>
       <div class="cta-row">
-        <a class="btn primary" href="https://www.creem.io/product/prod_9yKr6FLLOpCaCAelHLAsH" target="_blank" rel="noopener">Start Team License ($99/mo)</a>
-        <a class="btn" href="./docs.html">30-Second Docker Quickstart</a>
+        <a class="btn primary" href="/docs">Try Free in 30s (Docker Quickstart)</a>
+        <a class="btn" href="https://www.creem.io/product/prod_9yKr6FLLOpCaCAelHLAsH" target="_blank" rel="noopener">Buy Team License ($99/mo)</a>
         <a class="btn" href="https://github.com/andy27149/shardpulse" target="_blank" rel="noopener">View on GitHub</a>
       </div>
       <div class="stats">
-        <div class="stat"><div class="val">-46.0%</div><div class="lbl">Measured wall-clock speedup vs static <code>--shard=x/4</code></div></div>
-        <div class="stat"><div class="val">99.6%</div><div class="lbl">4-worker balance efficiency (vs 36.9% static)</div></div>
-        <div class="stat"><div class="val">75 MB</div><div class="lbl">Measured server RSS RAM (vs 6 GB+ ReportPortal)</div></div>
-        <div class="stat"><div class="val">0 bytes</div><div class="lbl">Customer traces or PII leaving your VPC</div></div>
+        <div class="stat"><div class="val">-46.0%</div><div class="lbl">Measured wall-clock speedup on skewed 4-worker scheduling benchmark</div></div>
+        <div class="stat"><div class="val">99.6%</div><div class="lbl">4-worker balance efficiency (vs 36.9% alphabetical static sharding)</div></div>
+        <div class="stat"><div class="val">~75 MB</div><div class="lbl">Idle/sharding server RSS (SQLite WAL, zero Java/OpenSearch stack)</div></div>
+        <div class="stat"><div class="val">0 bytes</div><div class="lbl">Customer traces, screenshots, or PII leaving your VPC</div></div>
       </div>
     </header>
 
     <section id="features">
-      <h2>Built for engineering teams scaling past 200+ Playwright tests</h2>
-      <p class="lead">Zero external server npm dependencies. Deploy in 30 seconds with <code>docker compose up</code> and keep every trace, screenshot, and staging payload behind your firewall.</p>
+      <h2>One lightweight container for teams scaling past 200+ Playwright tests</h2>
+      <p class="lead">Zero external runtime npm packages in the server. Pull the multi-arch GHCR image (<code>amd64</code> &amp; <code>arm64</code>), test locally for free with up to 25 visual baselines, and keep every staging screenshot and trace behind your firewall.</p>
       <div class="cards-3">
         <div class="card">
           <h3>Dynamic LPT Duration Sharding</h3>
-          <p>Learns historical spec durations via EWMA and leases slowest specs first across GitHub Actions, GitLab CI, CircleCI, Jenkins, or K8s. Automatic lease recovery if a spot runner crashes.</p>
+          <p>Learns historical spec durations via EWMA and leases slowest specs first across GitHub Actions, GitLab CI, CircleCI, Jenkins, or K8s. Automatic stale-lease recovery if a spot runner crashes mid-run.</p>
         </div>
         <div class="card">
           <h3>Self-Hosted Visual Diff Approval</h3>
-          <p>Zero-cloud perceptual YIQ pixel diff engine with Side-by-Side, Curtain Swipe, Onion Skin, and 1-click baseline approval. Replaces shut-down Lost Pixel &amp; $199–$599/mo Percy/Chromatic with zero per-screenshot overages.</p>
+          <p>Pure-Node perceptual YIQ pixel diff engine with Side-by-Side, Curtain Swipe, Onion Skin, and 1-click baseline approval. Replaces shut-down Lost Pixel &amp; metered cloud visual tools with zero per-screenshot overages.</p>
         </div>
         <div class="card">
           <h3>Flaky Quarantine + Same-Origin Traces &amp; MCP</h3>
-          <p>Auto-quarantines chronic flakes so PRs stay unblocked, opens <code>trace.zip</code> inline with zero CORS pain, and exposes a private <code>/mcp</code> endpoint for Claude Code &amp; Cursor inside your firewall.</p>
+          <p>Auto-quarantines chronic flakes so known instability stops blocking PRs, opens <code>trace.zip</code> same-origin with zero CORS pain, and exposes a private <code>/mcp</code> endpoint for Claude Code &amp; Cursor.</p>
         </div>
       </div>
     </section>
 
     <section id="benchmark">
-      <h2>Real Reproducible Benchmark (4 Workers, 32 Skewed Specs)</h2>
-      <p class="lead">Run <code>npm run benchmark</code> yourself in our repo — zero synthetic estimates. Measured live on Node v26.13.1 over HTTP against SQLite WAL:</p>
+      <h2>Reproducible 4-Worker Scheduling Benchmark</h2>
+      <p class="lead">Run <code>npm run benchmark</code> yourself in the repo. Measures <strong>32 simulated skewed spec timings (1:50 time-scaled)</strong> dispatched over real HTTP leasing against SQLite WAL:</p>
       <table>
         <thead>
           <tr><th>Mode</th><th>Wall-Clock Time</th><th>Per-Worker Times (ms)</th><th>Worker Balance</th><th>Speedup</th></tr>
         </thead>
         <tbody>
-          <tr><td>Playwright Static (<code>--shard=1/4..4/4</code>)</td><td class="mono">5,878 ms</td><td class="mono">[5878, 1887, 564, 340]</td><td class="mono">36.9%</td><td>Baseline</td></tr>
+          <tr><td>Static Alphabetical Split (<code>1/4..4/4</code>)</td><td class="mono">5,878 ms</td><td class="mono">[5878, 1887, 564, 340]</td><td class="mono">36.9%</td><td>Baseline</td></tr>
           <tr><td>ShardPulse Dynamic (Cold Run #1)</td><td class="mono">3,331 ms</td><td class="mono">[3327, 3309, 3320, 3309]</td><td class="mono">99.7%</td><td class="mono" style="color:var(--green)">-43.3%</td></tr>
           <tr><td><strong>ShardPulse Dynamic LPT (Warm Run #2)</strong></td><td class="mono"><strong>3,172 ms</strong></td><td class="mono">[3172, 3164, 3142, 3162]</td><td class="mono"><strong>99.6%</strong></td><td class="mono" style="color:var(--green)"><strong>-46.0%</strong></td></tr>
         </tbody>
       </table>
+      <p class="note">Methodology note: Specs execute deterministic 1:50 time-scaled delays so anyone can verify the scheduling math in ~15 seconds. Real-world savings depend on your suite's duration skew and <code>globalSetup</code> overhead (use <code>--batch</code> for suites with heavy setup).</p>
     </section>
 
     <section id="compare">
       <h2>How ShardPulse Compares</h2>
-      <p class="lead">No per-seat tax, no metered test-result overages, and no $10k/yr Enterprise gate just to keep traces &amp; visual baselines in your own VPC.</p>
+      <p class="lead">Free OSS viewers like <code>Kinora</code> or <code>playwright-reports-server</code> are great for static reports; commercial clouds charge per seat or per screenshot. ShardPulse combines dynamic CI sharding + self-hosted visual approval in one container.</p>
       <table>
         <thead>
-          <tr><th>Tool</th><th>Self-Hosted Price (25 Devs)</th><th>Dynamic CI Sharding</th><th>Server RAM</th><th>CI-Agnostic</th></tr>
+          <tr><th>Tool</th><th>Pricing (Self-Hosted / 25 Devs)</th><th>Sharding &amp; Visual Diff</th><th>Footprint</th><th>CI Support</th></tr>
         </thead>
         <tbody>
-          <tr><td><strong>ShardPulse Team</strong></td><td class="mono" style="color:var(--green)"><strong>$99/mo flat</strong></td><td>Yes (LPT + Visual Diff)</td><td class="mono">~75 MB</td><td>Yes (GHA, GitLab, K8s)</td></tr>
-          <tr><td>Currents.dev</td><td>Enterprise custom quote only</td><td>Sharding only (no visual diff)</td><td>Cloud SaaS</td><td>Yes</td></tr>
-          <tr><td>Percy / Chromatic</td><td class="mono">$179–$599+/mo (Cloud only)</td><td>Visual diff only (metered)</td><td>Cloud SaaS</td><td>Yes</td></tr>
-          <tr><td>Allure TestOps</td><td class="mono">~$975/mo ($39/seat)</td><td>No</td><td>Multi-service</td><td>Yes</td></tr>
-          <tr><td>ReportPortal</td><td class="mono">$10,000+/yr (Enterprise)</td><td>No</td><td class="mono">6 GB+ (Java/OpenSearch)</td><td>Yes</td></tr>
-          <tr><td>TraceLoom</td><td class="mono">$179–$299/mo (BYOC)</td><td>Sharding only (AWS EC2)</td><td>AWS EC2 Spot</td><td>AWS EC2 only</td></tr>
+          <tr><td><strong>ShardPulse Team</strong></td><td class="mono" style="color:var(--green)"><strong>$99/mo flat</strong> ($0 Community)</td><td>Dynamic LPT Sharding + Self-Hosted Visual Diff Approval</td><td class="mono">1 Container (~75 MB idle)</td><td>CI-Agnostic (GHA, GitLab, K8s)</td></tr>
+          <tr><td>Currents.dev</td><td>Cloud from $49/mo; Self-Hosted: Enterprise quote</td><td>Dynamic sharding + screenshot diff viewer</td><td>Cloud SaaS / Enterprise</td><td>CI-Agnostic</td></tr>
+          <tr><td>Percy / Chromatic</td><td>$0 Free (5k snaps/mo); Paid from $179–$199+/mo</td><td>Visual diff only (metered per snapshot)</td><td>Cloud SaaS only</td><td>CI-Agnostic</td></tr>
+          <tr><td>Allure TestOps</td><td class="mono">~$975/mo ($39/seat; Allure Report CLI is OSS)</td><td>Reporting &amp; test management (no sharding)</td><td>Multi-service</td><td>CI-Agnostic</td></tr>
+          <tr><td>ReportPortal</td><td>$0 OSS (Apache-2.0) / $10k+/yr Enterprise</td><td>Reporting &amp; triage (no dynamic sharding)</td><td class="mono">6 GB+ (Java/OpenSearch)</td><td>CI-Agnostic</td></tr>
+          <tr><td>TraceLoom</td><td>$0 Free / Paid from $79/mo (+ AWS EC2 costs)</td><td>BYOC AWS EC2 Spot sharding (no visual approval UI)</td><td>AWS EC2 Spot</td><td>AWS EC2 only</td></tr>
         </tbody>
       </table>
+      <p class="note">Competitor pricing and features verified as of December 2026 and subject to vendor changes.</p>
     </section>
 
     <section id="pricing">
       <h2>Simple, Flat Per-Instance Pricing</h2>
-      <p class="lead">Unlimited team seats. Unlimited test runs on your own hardware. 14-day full refund guarantee.</p>
+      <p class="lead">Unlimited team seats. Unlimited test runs on your own hardware. 14-day no-questions-asked refund guarantee.</p>
+      <div class="roi-box">
+        <strong>Instant ROI check:</strong> Replacing a single $199+/mo cloud visual-diff plan and trimming idle GitHub Actions matrix runners typically saves <strong>$250–$500/mo</strong> on day one—for a flat <strong>$99/mo</strong> instance license.
+      </div>
       <div class="cards-3">
         <div class="card price-card">
           <div>
-            <h3>Community (MIT Core)</h3>
+            <h3>Community (Free Core)</h3>
             <div class="price">$0 <span>forever</span></div>
             <ul class="feats">
               <li>Self-hosted Docker (SQLite WAL)</li>
               <li>Same-origin embedded Trace Viewer</li>
-              <li>Cross-run history &amp; failure logs</li>
-              <li>Up to 2 projects</li>
+              <li>Visual Diff approval (up to 25 baselines)</li>
+              <li>Up to 2 projects &amp; 2 concurrent workers</li>
             </ul>
           </div>
-          <a class="btn" style="text-align:center;" href="./docs.html">Self-Host Free</a>
+          <a class="btn" style="text-align:center;" href="/docs">Self-Host Free</a>
         </div>
 
         <div class="card price-card featured">
           <div>
             <h3>Team Self-Hosted</h3>
-            <div class="price">$99 <span>/ month ($990/yr)</span></div>
+            <div class="price">$99 <span>/ month</span></div>
             <ul class="feats">
               <li>Unlimited projects, seats &amp; test runs</li>
-              <li>Dynamic LPT duration CI sharding</li>
-              <li>Self-hosted Visual Diff approval (up to 500 baselines)</li>
-              <li>Automated flaky-test quarantine &amp; PR reports</li>
-              <li>Private local MCP server endpoint</li>
+              <li>Unlimited workers + Dynamic LPT sharding</li>
+              <li>Self-hosted Visual Diff (up to 500 baselines)</li>
+              <li>Flaky auto-quarantine &amp; PR Markdown API</li>
+              <li>Private local MCP server + offline Ed25519 key</li>
             </ul>
           </div>
           <a class="btn primary" style="text-align:center;" href="https://www.creem.io/product/prod_9yKr6FLLOpCaCAelHLAsH" target="_blank" rel="noopener">Buy Team License ($99/mo)</a>
@@ -178,13 +193,13 @@
         <div class="card price-card">
           <div>
             <h3>Business Self-Hosted</h3>
-            <div class="price">$249 <span>/ month ($2,490/yr)</span></div>
+            <div class="price">$249 <span>/ month</span></div>
             <ul class="feats">
               <li>Everything in Team</li>
-              <li>Unlimited visual baselines &amp; bulk promotion</li>
-              <li>Air-gapped offline Ed25519 license</li>
-              <li>SAML / OIDC SSO, RBAC &amp; priority SLA</li>
-              <li>Invoice / Wire billing supported</li>
+              <li>Unlimited visual baselines</li>
+              <li>Up to 5 self-hosted instances per org</li>
+              <li>Offline Ed25519 air-gapped key</li>
+              <li>Priority email support SLA (24h response)</li>
             </ul>
           </div>
           <a class="btn" style="text-align:center;" href="https://www.creem.io/product/prod_1wsUhcugZVvUm7WbjaYRcl" target="_blank" rel="noopener">Buy Business License ($249/mo)</a>
@@ -193,12 +208,17 @@
     </section>
 
     <footer>
-      <div>&copy; 2026 ShardPulse. Self-hosted CI test infrastructure. Support: <a href="mailto:ruixiny459@gmail.com">ruixiny459@gmail.com</a></div>
-      <div style="display:flex;gap:16px;">
-        <a href="./docs.html">Docs</a>
-        <a href="./terms.html">Terms</a>
-        <a href="./privacy.html">Privacy</a>
-        <a href="./refund.html">Refund Policy</a>
+      <div class="footer-row">
+        <div>&copy; 2026 Ruixin Yang (trading as ShardPulse). Support: <a href="mailto:ruixiny459@gmail.com">ruixiny459@gmail.com</a></div>
+        <div style="display:flex;gap:16px;">
+          <a href="/docs">Docs</a>
+          <a href="/terms">Terms</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/refund">Refund Policy</a>
+        </div>
+      </div>
+      <div style="font-size:12px;color:#64748b;">
+        ShardPulse is an independent third-party product and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation. Playwright is a trademark of Microsoft Corporation. All other product names and trademarks are the property of their respective owners.
       </div>
     </footer>
   </div>

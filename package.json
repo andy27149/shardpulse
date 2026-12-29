@@ -1,6 +1,6 @@
 {
   "name": "shardpulse-monorepo",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Self-hosted Playwright dynamic sharding orchestrator, visual regression approval, flaky test auto-quarantine, and zero-download trace viewer.",

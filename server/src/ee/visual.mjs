@@ -1,9 +1,22 @@
+// SPDX-License-Identifier: LicenseRef-ShardPulse-Commercial
 import crypto from 'node:crypto';
 import { comparePngBuffers, decodePng, sha256Hex } from './png-diff.mjs';
 
-/**
- * Deterministic key identifying a visual baseline across CI runs.
- */
+function safeRollback(db) {
+  try {
+    db.exec('ROLLBACK');
+  } catch {
+    // ignore
+  }
+}
+
+function parseFiniteUnit(value, fallback) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(1, n));
+}
+
 export function normalizeSnapshotKey(name, viewport = 'default', browser = 'chromium') {
   const clean = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
   return `${clean(name)}::${clean(viewport || 'default')}::${clean(browser || 'chromium')}`;
@@ -11,7 +24,7 @@ export function normalizeSnapshotKey(name, viewport = 'default', browser = 'chro
 
 /**
  * Submits a Playwright PNG screenshot for visual regression comparison against
- * the project's approved baseline. Zero external cloud egress.
+ * the project's approved baseline. Single-decode, transactional DB write + file cleanup on error.
  */
 export function submitVisualSnapshot(db, artifactStore, {
   runId,
@@ -29,7 +42,7 @@ export function submitVisualSnapshot(db, artifactStore, {
 }) {
   if (!visualDiffLicensed) {
     throw Object.assign(
-      new Error('Self-hosted Visual Diff requires a Team ($99/mo) or Business ($249/mo) license.'),
+      new Error('Self-hosted Visual Diff is disabled on this license.'),
       { statusCode: 403 }
     );
   }
@@ -45,8 +58,8 @@ export function submitVisualSnapshot(db, artifactStore, {
     throw Object.assign(new Error('Valid PNG image buffer is required'), { statusCode: 400 });
   }
 
-  const safeThreshold = Math.max(0, Math.min(1, Number(threshold) || 0.1));
-  const safeMaxDiffRatio = Math.max(0, Math.min(1, Number(maxDiffRatio) ?? 0.001));
+  const safeThreshold = parseFiniteUnit(threshold, 0.1);
+  const safeMaxDiffRatio = parseFiniteUnit(maxDiffRatio, 0.001);
   const snapKey = normalizeSnapshotKey(cleanName, viewport, browser);
   const existingBaseline = db.prepare(`
     SELECT * FROM visual_baselines
@@ -59,42 +72,25 @@ export function submitVisualSnapshot(db, artifactStore, {
     ).get(run.project_id)?.cnt || 0;
     if (baselineCount >= maxVisualBaselines) {
       throw Object.assign(
-        new Error(`Visual baseline limit reached (${maxVisualBaselines}). Upgrade to Business for unlimited visual baselines.`),
+        new Error(`Visual baseline limit reached (${maxVisualBaselines}). Upgrade license for more visual baselines.`),
         { statusCode: 403 }
       );
     }
   }
 
-  // Decode & verify PNG before storing
+  // Decode & verify PNG once (throws 400 on corrupt PNG or decompression bomb)
   const currMeta = decodePng(imageBuffer);
   const currHash = sha256Hex(imageBuffer);
   const safeSlug = cleanName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 64);
 
-  // Persist current PNG artifact
-  const currSaved = artifactStore.save(runId, `visual_current_${safeSlug}.png`, imageBuffer);
-  const currentArtifactId = `art_${crypto.randomBytes(8).toString('hex')}`;
-  db.prepare(`
-    INSERT INTO artifacts (id, run_id, spec_file, test_title, kind, filename, content_type, size_bytes, storage_key, created_at)
-    VALUES (?, ?, ?, ?, 'visual_current', ?, 'image/png', ?, ?, ?)
-  `).run(
-    currentArtifactId,
-    runId,
-    specFile,
-    testTitle || cleanName,
-    `${safeSlug}.png`,
-    currSaved.sizeBytes,
-    currSaved.storageKey,
-    now
-  );
-
   let status = 'new';
   let baselineArtifactId = null;
-  let diffArtifactId = null;
   let diffPixels = 0;
   let totalPixels = currMeta.width * currMeta.height;
   let diffRatio = 0;
   let baselineWidth = null;
   let baselineHeight = null;
+  let diffBufToSave = null;
 
   if (existingBaseline) {
     baselineArtifactId = existingBaseline.artifact_id;
@@ -108,6 +104,7 @@ export function submitVisualSnapshot(db, artifactStore, {
       const cmp = comparePngBuffers(baseBuf, imageBuffer, {
         threshold: safeThreshold,
         includeDiffBuffer: true,
+        currentDecoded: currMeta,
       });
       diffPixels = cmp.diffPixels;
       totalPixels = cmp.totalPixels;
@@ -117,10 +114,44 @@ export function submitVisualSnapshot(db, artifactStore, {
 
       const failedThreshold = cmp.dimensionMismatch || cmp.diffRatio > safeMaxDiffRatio;
       status = failedThreshold ? 'diff' : 'matched';
+      diffBufToSave = cmp.diffBuffer;
+    }
+  }
 
-      if (cmp.diffBuffer) {
-        const diffSaved = artifactStore.save(runId, `visual_diff_${safeSlug}.png`, cmp.diffBuffer);
-        diffArtifactId = `art_${crypto.randomBytes(8).toString('hex')}`;
+  // Save files and persist all DB rows atomically (delete saved files on DB failure)
+  const writtenKeys = [];
+  try {
+    const currSaved = artifactStore.save(runId, `visual_current_${safeSlug}.png`, imageBuffer);
+    writtenKeys.push(currSaved.storageKey);
+    const currentArtifactId = `art_${crypto.randomBytes(8).toString('hex')}`;
+
+    let diffArtifactId = null;
+    let diffSaved = null;
+    if (diffBufToSave) {
+      diffSaved = artifactStore.save(runId, `visual_diff_${safeSlug}.png`, diffBufToSave);
+      writtenKeys.push(diffSaved.storageKey);
+      diffArtifactId = `art_${crypto.randomBytes(8).toString('hex')}`;
+    }
+
+    const snapshotId = `vis_${crypto.randomBytes(8).toString('hex')}`;
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare(`
+        INSERT INTO artifacts (id, run_id, spec_file, test_title, kind, filename, content_type, size_bytes, storage_key, created_at)
+        VALUES (?, ?, ?, ?, 'visual_current', ?, 'image/png', ?, ?, ?)
+      `).run(
+        currentArtifactId,
+        runId,
+        specFile,
+        testTitle || cleanName,
+        `${safeSlug}.png`,
+        currSaved.sizeBytes,
+        currSaved.storageKey,
+        now
+      );
+
+      if (diffSaved && diffArtifactId) {
         db.prepare(`
           INSERT INTO artifacts (id, run_id, spec_file, test_title, kind, filename, content_type, size_bytes, storage_key, created_at)
           VALUES (?, ?, ?, ?, 'visual_diff', ?, 'image/png', ?, ?, ?)
@@ -135,57 +166,68 @@ export function submitVisualSnapshot(db, artifactStore, {
           now
         );
       }
+
+      db.prepare(`
+        INSERT INTO visual_snapshots (
+          id, run_id, project_id, snapshot_key, name, spec_file, test_title,
+          viewport, browser, branch, status,
+          baseline_artifact_id, current_artifact_id, diff_artifact_id,
+          current_sha256, diff_pixels, total_pixels, diff_ratio,
+          threshold, max_diff_ratio, width, height, baseline_width, baseline_height, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        snapshotId,
+        runId,
+        run.project_id,
+        snapKey,
+        cleanName,
+        specFile,
+        testTitle || cleanName,
+        viewport,
+        browser,
+        run.branch || 'main',
+        status,
+        baselineArtifactId,
+        currentArtifactId,
+        diffArtifactId,
+        currHash,
+        diffPixels,
+        totalPixels,
+        diffRatio,
+        safeThreshold,
+        safeMaxDiffRatio,
+        currMeta.width,
+        currMeta.height,
+        baselineWidth,
+        baselineHeight,
+        now
+      );
+
+      db.exec('COMMIT');
+    } catch (dbErr) {
+      safeRollback(db);
+      throw dbErr;
     }
+
+    return db.prepare('SELECT * FROM visual_snapshots WHERE id = ?').get(snapshotId);
+  } catch (err) {
+    for (const k of writtenKeys) {
+      try { artifactStore.delete?.(k); } catch { /* ignore */ }
+    }
+    throw err;
   }
-
-  const snapshotId = `vis_${crypto.randomBytes(8).toString('hex')}`;
-  db.prepare(`
-    INSERT INTO visual_snapshots (
-      id, run_id, project_id, snapshot_key, name, spec_file, test_title,
-      viewport, browser, branch, status,
-      baseline_artifact_id, current_artifact_id, diff_artifact_id,
-      current_sha256, diff_pixels, total_pixels, diff_ratio,
-      threshold, max_diff_ratio, width, height, baseline_width, baseline_height, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    snapshotId,
-    runId,
-    run.project_id,
-    snapKey,
-    cleanName,
-    specFile,
-    testTitle || cleanName,
-    viewport,
-    browser,
-    run.branch || 'main',
-    status,
-    baselineArtifactId,
-    currentArtifactId,
-    diffArtifactId,
-    currHash,
-    diffPixels,
-    totalPixels,
-    diffRatio,
-    safeThreshold,
-    safeMaxDiffRatio,
-    currMeta.width,
-    currMeta.height,
-    baselineWidth,
-    baselineHeight,
-    now
-  );
-
-  return db.prepare('SELECT * FROM visual_snapshots WHERE id = ?').get(snapshotId);
 }
 
 /**
  * Approves (promotes to baseline) or rejects a visual snapshot.
+ * Enforces maxVisualBaselines when introducing a brand-new baseline.
  */
 export function reviewVisualSnapshot(db, {
   snapshotId,
   decision,
   reviewedBy = 'reviewer',
   reviewNote = '',
+  maxVisualBaselines = Infinity,
   now = Date.now(),
 }) {
   if (decision !== 'approve' && decision !== 'reject') {
@@ -196,8 +238,26 @@ export function reviewVisualSnapshot(db, {
   try {
     const snap = db.prepare('SELECT * FROM visual_snapshots WHERE id = ?').get(snapshotId);
     if (!snap) {
-      db.exec('ROLLBACK');
+      safeRollback(db);
       throw Object.assign(new Error(`Visual snapshot not found: ${snapshotId}`), { statusCode: 404 });
+    }
+
+    if (decision === 'approve' && Number.isFinite(maxVisualBaselines)) {
+      const existing = db.prepare(
+        'SELECT 1 FROM visual_baselines WHERE project_id = ? AND snapshot_key = ?'
+      ).get(snap.project_id, snap.snapshot_key);
+      if (!existing) {
+        const baselineCount = db.prepare(
+          'SELECT COUNT(*) AS cnt FROM visual_baselines WHERE project_id = ?'
+        ).get(snap.project_id)?.cnt || 0;
+        if (baselineCount >= maxVisualBaselines) {
+          safeRollback(db);
+          throw Object.assign(
+            new Error(`Visual baseline limit reached (${maxVisualBaselines}). Upgrade license for more visual baselines.`),
+            { statusCode: 403 }
+          );
+        }
+      }
     }
 
     const nextStatus = decision === 'approve' ? 'approved' : 'rejected';
@@ -242,18 +302,16 @@ export function reviewVisualSnapshot(db, {
     db.exec('COMMIT');
     return db.prepare('SELECT * FROM visual_snapshots WHERE id = ?').get(snapshotId);
   } catch (err) {
-    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    safeRollback(db);
     throw err;
   }
 }
 
-/**
- * Bulk-approves all pending ('new' or 'diff') visual snapshots for a CI run.
- */
 export function bulkApproveRunVisuals(db, {
   runId,
   reviewedBy = 'reviewer',
   reviewNote = 'Bulk approved',
+  maxVisualBaselines = Infinity,
   now = Date.now(),
 }) {
   const pending = db.prepare(`
@@ -269,6 +327,7 @@ export function bulkApproveRunVisuals(db, {
       decision: 'approve',
       reviewedBy,
       reviewNote,
+      maxVisualBaselines,
       now,
     }));
   }

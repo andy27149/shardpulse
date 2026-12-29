@@ -7,7 +7,7 @@ import {
   heartbeatWorker,
   completeSpecTask,
   getShardBalance,
-} from '../src/sharding.mjs';
+} from '../src/ee/sharding.mjs';
 
 test('Dynamic LPT sharding learns spec durations via EWMA and dispatches slowest specs first', () => {
   const db = openDatabase(':memory:');

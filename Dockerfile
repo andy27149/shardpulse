@@ -1,17 +1,20 @@
-# Multi-stage slim production image (<100MB RAM runtime, zero external server npm deps)
-# Optionally extracts Playwright's pre-built static Trace Viewer bundle so traces open
-# 100% same-origin with zero CORS issues and zero external network calls.
+# Multi-stage slim production image (zero external server npm runtime deps)
+# Extracts Playwright's pre-built static Trace Viewer bundle + Apache-2.0 LICENSE
+# so traces open 100% same-origin with zero CORS issues and zero external network calls.
 FROM node:24-alpine AS trace-viewer-assets
+ARG PLAYWRIGHT_CORE_VERSION=1.52.0
 WORKDIR /tmp/tv
-RUN npm init -y >/dev/null 2>&1 \
-  && npm install --no-save --ignore-scripts playwright-core >/dev/null 2>&1 \
+RUN npm init -y \
+  && npm install --no-save --ignore-scripts "playwright-core@${PLAYWRIGHT_CORE_VERSION}" \
   && mkdir -p /trace-viewer \
-  && cp -r node_modules/playwright-core/lib/vite/traceViewer/* /trace-viewer/
+  && cp -r node_modules/playwright-core/lib/vite/traceViewer/* /trace-viewer/ \
+  && cp node_modules/playwright-core/LICENSE /trace-viewer/LICENSE-PLAYWRIGHT.txt \
+  && if [ -f node_modules/playwright-core/NOTICE ]; then cp node_modules/playwright-core/NOTICE /trace-viewer/NOTICE-PLAYWRIGHT.txt; fi
 
 FROM node:24-alpine
 WORKDIR /app
 
-COPY package.json ./
+COPY package.json LICENSE THIRD_PARTY_NOTICES.md ./
 COPY server/src ./server/src
 COPY --from=trace-viewer-assets /trace-viewer ./trace-viewer
 

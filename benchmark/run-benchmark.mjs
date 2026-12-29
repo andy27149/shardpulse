@@ -141,18 +141,18 @@ async function main() {
     const staticRes = await runStaticSharding();
     const coldRes = await runShardPulseDynamic(baseUrl, 'bench-cold-1');
     const warmRes = await runShardPulseDynamic(baseUrl, 'bench-warm-2');
-    const health = await (await fetch(`${baseUrl}/api/v1/health`)).json();
+    const status = await (await fetch(`${baseUrl}/api/v1/status`)).json();
 
     const coldSavedPct = Number((((staticRes.wallMs - coldRes.wallMs) / staticRes.wallMs) * 100).toFixed(1));
     const warmSavedPct = Number((((staticRes.wallMs - warmRes.wallMs) / staticRes.wallMs) * 100).toFixed(1));
 
-    const md = `# ShardPulse Real Empirical Benchmark Results
+    const md = `# ShardPulse 4-Worker Scheduling Benchmark Results
 
 - **Measured At:** ${new Date().toISOString()}
 - **Node.js Version:** ${process.version}
 - **Workers:** ${WORKER_COUNT} concurrent runners
-- **Workload:** ${SPEC_SUITE.length} skewed E2E specs (clustered heavy \`01-billing/\` + medium \`02-dashboard/\` + fast \`03-auth/\` & \`04-settings/\`, total serial work = ${totalSerialMs} ms, theoretical 4-worker lower bound = ${theoreticalIdealMs} ms)
-- **Server Memory Footprint (RSS during benchmark):** **${health.memoryRssMb} MB**
+- **Workload:** ${SPEC_SUITE.length} simulated skewed specs (1:50 time-scaled delays: clustered heavy \`01-billing/\` + medium \`02-dashboard/\` + fast \`03-auth/\` & \`04-settings/\`, total serial work = ${totalSerialMs} ms, theoretical 4-worker lower bound = ${theoreticalIdealMs} ms)
+- **Server Memory Footprint (idle/sharding RSS during benchmark):** **${status.memoryRssMb} MB**
 
 | Mode | Wall-Clock Time (ms) | Worker Times (ms) | Balance Efficiency | Speedup vs Static |
 | :--- | ---: | :--- | ---: | ---: |
@@ -160,7 +160,7 @@ async function main() {
 | **ShardPulse Dynamic (Cold Run #1)** | **${coldRes.wallMs} ms** | \`[${coldRes.workerDurations.join(', ')}]\` | ${calcEfficiency(coldRes.workerDurations)}% | **-${coldSavedPct}%** |
 | **ShardPulse Dynamic LPT (Warm Run #2)** | **${warmRes.wallMs} ms** | \`[${warmRes.workerDurations.join(', ')}]\` | ${calcEfficiency(warmRes.workerDurations)}% | **-${warmSavedPct}%** |
 
-> All numbers above were measured live by \`node benchmark/run-benchmark.mjs\` executing real concurrent worker loops over HTTP against SQLite WAL (no synthetic estimates).
+> Measured live by \`node benchmark/run-benchmark.mjs\` executing real concurrent HTTP leasing against SQLite WAL over 1:50 time-scaled simulated spec timings.
 `;
 
     fs.writeFileSync(path.resolve(process.cwd(), 'benchmark/RESULTS.md'), md, 'utf8');

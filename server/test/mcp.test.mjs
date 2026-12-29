@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../src/db.mjs';
-import { registerRun } from '../src/sharding.mjs';
-import { recordTestResults } from '../src/quarantine.mjs';
-import { handleMcpRequest } from '../src/mcp.mjs';
+import { registerRun } from '../src/ee/sharding.mjs';
+import { recordTestResults } from '../src/ee/quarantine.mjs';
+import { handleMcpRequest } from '../src/ee/mcp.mjs';
 
 test('Local MCP server enforces license gate and serves failing runs & flaky tests over JSON-RPC 2.0', () => {
   const db = openDatabase(':memory:');

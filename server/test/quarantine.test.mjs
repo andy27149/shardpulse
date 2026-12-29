@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../src/db.mjs';
-import { registerRun } from '../src/sharding.mjs';
-import { recordTestResults, setManualQuarantine, listFlakyTests, buildPrCommentMarkdown } from '../src/quarantine.mjs';
+import { registerRun } from '../src/ee/sharding.mjs';
+import { recordTestResults, setManualQuarantine, listFlakyTests, buildPrCommentMarkdown } from '../src/ee/quarantine.mjs';
 
 test('Auto-quarantine triggers once flake rate meets threshold and prevents quarantined flakes from failing CI', () => {
   const db = openDatabase(':memory:');

@@ -1,4 +1,13 @@
+// SPDX-License-Identifier: LicenseRef-ShardPulse-Commercial
 import crypto from 'node:crypto';
+
+function safeRollback(db) {
+  try {
+    db.exec('ROLLBACK');
+  } catch {
+    // ignore if transaction already closed
+  }
+}
 
 /**
  * Deterministic fingerprint for a test across runs (specFile + full title).
@@ -13,9 +22,6 @@ export function testFingerprint(specFile, testTitle) {
 
 /**
  * Computes flake statistics over the last `windowSize` runs of a test fingerprint.
- * A test is considered flaky on a run if:
- *  - status === 'flaky' (passed on retry), OR
- *  - historical window contains both 'passed' and 'failed' outcomes.
  */
 export function computeFlakeStats(db, projectId, fingerprint, windowSize = 20) {
   const rows = db.prepare(`
@@ -55,7 +61,6 @@ export function computeFlakeStats(db, projectId, fingerprint, windowSize = 20) {
     }
   }
 
-  // Combine explicit retry-flakes + pass/fail flip transitions for robust flake score
   const effectiveFlakeEvents = flakyCount + Math.floor(transitions / 2);
   const flakeRate = Math.min(1, Number((effectiveFlakeEvents / totalRuns).toFixed(4)));
 
@@ -73,7 +78,7 @@ export function recordTestResults(db, {
   now = Date.now(),
 }) {
   const run = db.prepare('SELECT * FROM runs WHERE id = ?').get(runId);
-  if (!run) throw new Error(`Run not found: ${runId}`);
+  if (!run) throw Object.assign(new Error(`Run not found: ${runId}`), { statusCode: 404 });
 
   const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(run.project_id);
   const threshold = project?.flake_threshold ?? 0.25;
@@ -139,7 +144,6 @@ export function recordTestResults(db, {
         quarantined: Boolean(isQuarantined),
       });
 
-      // Evaluate auto-quarantine if test showed failure or flakiness
       if (autoEnabled && (status === 'flaky' || status === 'failed' || status === 'timedOut')) {
         const stats = computeFlakeStats(db, run.project_id, fp);
         if (stats.totalRuns >= minRuns && stats.flakeRate >= threshold) {
@@ -161,7 +165,6 @@ export function recordTestResults(db, {
       }
     }
 
-    // Recompute run aggregates accurately
     const agg = db.prepare(`
       SELECT
         SUM(CASE WHEN status = 'passed' THEN 1 ELSE 0 END) AS passed,
@@ -204,7 +207,7 @@ export function recordTestResults(db, {
       },
     };
   } catch (err) {
-    db.exec('ROLLBACK');
+    safeRollback(db);
     throw err;
   }
 }
@@ -271,7 +274,7 @@ export function listFlakyTests(db, projectId = 'default', limit = 50) {
 
 /**
  * Generates a crisp GitHub/GitLab PR markdown comment summarizing run status,
- * hard failures, quarantined flakes, and shard balance.
+ * hard failures, quarantined flakes, visual diffs, and shard balance.
  */
 export function buildPrCommentMarkdown(run, hardFailures, quarantinedFailures, balance, baseUrl = 'http://localhost:4100', visualSummary = null) {
   const hasVisualBlock = Boolean(visualSummary && (visualSummary.diffs > 0 || visualSummary.rejected > 0));

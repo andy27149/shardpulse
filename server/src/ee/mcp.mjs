@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-ShardPulse-Commercial
 import { getShardBalance } from './sharding.mjs';
 import { listFlakyTests } from './quarantine.mjs';
 import { listVisualSnapshots } from './visual.mjs';
@@ -63,7 +64,7 @@ const MCP_TOOLS = [
 ];
 
 /**
- * Handles JSON-RPC 2.0 MCP requests (initialize, tools/list, tools/call).
+ * Handles JSON-RPC 2.0 MCP requests (initialize, notifications/*, tools/list, tools/call).
  * Designed for private VPC / localhost use by Claude Code, Cursor, or CI agents.
  */
 export function handleMcpRequest(db, body, { baseUrl = 'http://localhost:4100', mcpLicensed = true } = {}) {
@@ -76,13 +77,18 @@ export function handleMcpRequest(db, body, { baseUrl = 'http://localhost:4100', 
     };
   }
 
+  // Standard MCP 2025-03-26 client lifecycle notifications (no JSON-RPC response body)
+  if (typeof body.method === 'string' && body.method.startsWith('notifications/')) {
+    return { _notification: true };
+  }
+
   if (!mcpLicensed) {
     return {
       jsonrpc: '2.0',
       id,
       error: {
         code: -32001,
-        message: 'Local MCP Server requires a Team or Business license. Visit /settings to activate.',
+        message: 'Local MCP Server requires a Team or Business license. Open the License & MCP tab on the ShardPulse dashboard (/) to activate.',
       },
     };
   }
@@ -93,7 +99,7 @@ export function handleMcpRequest(db, body, { baseUrl = 'http://localhost:4100', 
       id,
       result: {
         protocolVersion: '2025-03-26',
-        serverInfo: { name: 'shardpulse-mcp', version: '0.1.0' },
+        serverInfo: { name: 'shardpulse-mcp', version: '0.3.0' },
         capabilities: { tools: {} },
       },
     };

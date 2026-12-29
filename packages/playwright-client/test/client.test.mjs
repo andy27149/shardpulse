@@ -8,15 +8,16 @@ import { generateLicenseKeyPair, signLicense, TIERS } from '../../../server/src/
 import { runDynamicWorker, detectCiContext } from '../src/runner.mjs';
 import ShardPulseReporter from '../src/reporter.mjs';
 
-test('detectCiContext extracts GitHub Actions variables accurately', () => {
+test('detectCiContext extracts GitHub Actions variables including GITHUB_RUN_ATTEMPT', () => {
   const ctx = detectCiContext({
     GITHUB_RUN_ID: '123456',
+    GITHUB_RUN_ATTEMPT: '2',
     GITHUB_HEAD_REF: 'feat/sharding',
     GITHUB_SHA: 'deadbeef',
     GITHUB_JOB: 'e2e',
-    STRATEGY_JOB_INDEX: '2',
+    SHARDPULSE_WORKER_ID: 'e2e-2',
   });
-  assert.equal(ctx.ciBuildId, '123456');
+  assert.equal(ctx.ciBuildId, '123456-2');
   assert.equal(ctx.branch, 'feat/sharding');
   assert.equal(ctx.commitSha, 'deadbeef');
   assert.equal(ctx.workerId, 'e2e-2');

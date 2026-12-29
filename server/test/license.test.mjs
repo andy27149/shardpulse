@@ -15,13 +15,15 @@ test('Ed25519 offline license signing and verification works for Team and Busine
   assert.equal(hasFeature(teamRes, 'dynamicSharding'), true);
   assert.equal(hasFeature(teamRes, 'autoQuarantine'), true);
   assert.equal(hasFeature(teamRes, 'mcpServer'), true);
-  assert.equal(hasFeature(teamRes, 'ssoRbac'), false);
+  assert.equal(hasFeature(teamRes, 'visualDiff'), true);
+  assert.equal(hasFeature(teamRes, 'prioritySla'), false);
 
   const bizKey = signLicense({ tier: TIERS.BUSINESS, org: 'Bank Corp', expiresAt: future }, privateKeyPem);
   const bizRes = verifyLicense(bizKey, publicKeyPem);
   assert.equal(bizRes.valid, true);
-  assert.equal(hasFeature(bizRes, 'ssoRbac'), true);
-  assert.equal(hasFeature(bizRes, 'offlineAirgapped'), true);
+  assert.equal(hasFeature(bizRes, 'prioritySla'), true);
+  assert.equal(bizRes.features.maxVisualBaselines, Infinity);
+  assert.equal(bizRes.features.maxInstances, 5);
 });
 
 test('Tampered payload, wrong key, malformed format, and expired licenses downgrade safely to community', () => {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import crypto from 'node:crypto';
 
 export const TIERS = Object.freeze({
@@ -6,38 +7,51 @@ export const TIERS = Object.freeze({
   BUSINESS: 'business',
 });
 
+/**
+ * Production ShardPulse Ed25519 public key (private signing key is held strictly offline).
+ * Tests or custom air-gapped deployments may override via options or SHARDPULSE_LICENSE_PUBLIC_KEY.
+ */
+export const DEFAULT_LICENSE_PUBLIC_KEY_PEM = [
+  '-----BEGIN PUBLIC KEY-----',
+  'MCowBQYDK2VwAyEAps2CxxDMSguMjnvsprm0m6NnphUIPpqh2nvhVuKIBlM=',
+  '-----END PUBLIC KEY-----',
+].join('\n');
+
 export const TIER_FEATURES = Object.freeze({
   community: {
     maxProjects: 2,
+    maxConcurrentWorkers: 2,
     dynamicSharding: false,
     autoQuarantine: false,
     mcpServer: false,
-    visualDiff: false,
-    maxVisualBaselines: 0,
-    ssoRbac: false,
-    offlineAirgapped: false,
+    visualDiff: true,
+    maxVisualBaselines: 25,
+    maxInstances: 1,
+    prioritySla: false,
     priceMonthlyUsd: 0,
   },
   team: {
     maxProjects: Infinity,
+    maxConcurrentWorkers: Infinity,
     dynamicSharding: true,
     autoQuarantine: true,
     mcpServer: true,
     visualDiff: true,
     maxVisualBaselines: 500,
-    ssoRbac: false,
-    offlineAirgapped: false,
+    maxInstances: 1,
+    prioritySla: false,
     priceMonthlyUsd: 99,
   },
   business: {
     maxProjects: Infinity,
+    maxConcurrentWorkers: Infinity,
     dynamicSharding: true,
     autoQuarantine: true,
     mcpServer: true,
     visualDiff: true,
     maxVisualBaselines: Infinity,
-    ssoRbac: true,
-    offlineAirgapped: true,
+    maxInstances: 5,
+    prioritySla: true,
     priceMonthlyUsd: 249,
   },
 });
@@ -85,7 +99,9 @@ export function signLicense(payload, privateKeyPem) {
     email: payload.email || '',
     issuedAt: payload.issuedAt || new Date().toISOString(),
     expiresAt: payload.expiresAt,
-    maxInstances: Number.isInteger(payload.maxInstances) ? payload.maxInstances : 1,
+    maxInstances: Number.isInteger(payload.maxInstances)
+      ? payload.maxInstances
+      : TIER_FEATURES[payload.tier].maxInstances,
   };
 
   const encodedPayload = toBase64Url(JSON.stringify(normalized));
@@ -97,7 +113,7 @@ export function signLicense(payload, privateKeyPem) {
 /**
  * Verifies an offline Ed25519 license key without any network call.
  */
-export function verifyLicense(licenseKey, publicKeyPem, now = new Date()) {
+export function verifyLicense(licenseKey, publicKeyPem = DEFAULT_LICENSE_PUBLIC_KEY_PEM, now = new Date()) {
   if (!licenseKey || typeof licenseKey !== 'string') {
     return {
       valid: false,
@@ -108,6 +124,7 @@ export function verifyLicense(licenseKey, publicKeyPem, now = new Date()) {
     };
   }
 
+  const keyPem = publicKeyPem || DEFAULT_LICENSE_PUBLIC_KEY_PEM;
   const parts = licenseKey.trim().split('.');
   if (parts.length !== 3 || parts[0] !== LICENSE_PREFIX) {
     return {
@@ -147,7 +164,7 @@ export function verifyLicense(licenseKey, publicKeyPem, now = new Date()) {
   try {
     const signingInput = Buffer.from(`${prefix}.${encodedPayload}`, 'utf8');
     const sigBuf = fromBase64Url(encodedSig);
-    signatureOk = crypto.verify(null, signingInput, publicKeyPem, sigBuf);
+    signatureOk = crypto.verify(null, signingInput, keyPem, sigBuf);
   } catch {
     signatureOk = false;
   }

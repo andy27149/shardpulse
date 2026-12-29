@@ -22,15 +22,15 @@ So I built **ShardPulse** — an open-core, single-container self-hosted Playwri
 
 **What it does:**
 - **Dynamic Duration-Based Sharding (LPT):** Tracks EWMA historical spec durations and leases the slowest specs first across any CI matrix (GitHub Actions, GitLab CI, CircleCI, K8s). Includes worker heartbeats + automatic stale lease recovery if a spot runner dies mid-run.
-- **Self-Hosted Visual Regression Approval (Zero-Cloud Lost Pixel / Percy Replacement):** Pure-Node perceptual YIQ PNG diff engine (zero external deps) with Side-by-Side, Curtain Swipe, Onion Skin, and 1-click baseline promotion. With Lost Pixel shutting down in April 2026 and commercial tools charging $179–$599+/mo cloud-only per screenshot, teams can keep visual baselines 100% inside their VPC.
+- **Self-Hosted Visual Regression Approval (Zero-Cloud Lost Pixel / Percy Replacement):** Pure-Node perceptual YIQ PNG diff engine (zero external deps) with Side-by-Side, Curtain Swipe, Onion Skin, and 1-click baseline promotion. Following Lost Pixel's April 2026 shutdown (team joined Figma, repo archived), teams can evaluate up to 25 baselines free and keep all visual baselines 100% inside their VPC without metered cloud plans.
 - **Automated Flaky Quarantine:** Tracks flake rates across a rolling window, auto-quarantines chronic flakes so they don't block PR merges, and generates PR markdown reports.
 - **Same-Origin Trace Viewer + Local MCP Endpoint:** Open `trace.zip` inline with zero CORS issues, or point Claude Code / Cursor at `http://internal-host:4100/mcp` to inspect failing runs and visual diffs inside your own VPC.
 
-**Reproducible 4-worker benchmark (`npm run benchmark`, 32 skewed specs):**
-- Playwright Static (`--shard=1/4..4/4`): **5,878 ms** (worker times `[5878, 1887, 564, 340]`, **36.9%** balance efficiency)
+**Reproducible 4-worker scheduling benchmark (`npm run benchmark`, 32 simulated 1:50 time-scaled skewed specs over live HTTP leasing + SQLite WAL):**
+- Static Alphabetical (`1/4..4/4`): **5,878 ms** (worker times `[5878, 1887, 564, 340]`, **36.9%** balance efficiency)
 - ShardPulse Dynamic Cold Run: **3,331 ms** (**99.7%** balance, **-43.3%** wall-clock time)
 - ShardPulse Dynamic LPT Warm Run: **3,172 ms** (**99.6%** balance, **-46.0%** wall-clock time)
-- Measured server RSS during the run: **75 MB**
+- Idle/sharding server RSS during the run: **~75 MB** (note: real-world Playwright savings depend on duration skew and `globalSetup` overhead; use `--batch` for suites with heavy setup)
 
 Repo & 30-second `docker compose up`: https://github.com/andy27149/shardpulse
 Docs & live benchmark breakdown: https://shardpulse.dstchecker.com

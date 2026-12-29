@@ -1,9 +1,13 @@
+// SPDX-License-Identifier: LicenseRef-ShardPulse-Commercial
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 
 const PNG_SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-// Precomputed IEEE 802.3 CRC32 lookup table for PNG chunk checksums
+// Hard bounds against PNG decompression bombs & OOM attacks
+export const MAX_PNG_DIMENSION = 8192;
+export const MAX_PNG_PIXELS = 16_000_000; // ~64 MB RGBA cap per decoded image
+
 const CRC_TABLE = new Uint32Array(256);
 for (let n = 0; n < 256; n++) {
   let c = n;
@@ -31,15 +35,21 @@ function paethPredictor(a, b, c) {
   return c;
 }
 
+function badPng(message) {
+  return Object.assign(new Error(message), { statusCode: 400 });
+}
+
 /**
  * Decodes an 8-bit non-interlaced PNG buffer into tightly packed RGBA pixels.
- * Supports color types: 0 (Gray), 2 (RGB), 3 (Indexed PLTE+tRNS), 4 (Gray+Alpha), 6 (RGBA).
- * Covers 100% of Chromium/Playwright screenshot outputs with zero external dependencies.
+ * Strictly guards against decompression bombs (zlib maxOutputLength) and dimension OOM.
  */
-export function decodePng(buffer) {
+export function decodePng(buffer, {
+  maxDimension = MAX_PNG_DIMENSION,
+  maxPixels = MAX_PNG_PIXELS,
+} = {}) {
   const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
   if (buf.length < 33 || !buf.subarray(0, 8).equals(PNG_SIG)) {
-    throw new Error('Invalid PNG signature');
+    throw badPng('Invalid PNG signature');
   }
 
   let offset = 8;
@@ -47,7 +57,7 @@ export function decodePng(buffer) {
   let height = 0;
   let bitDepth = 0;
   let colorType = 0;
-  let interlace = 0;
+  let sawIhdr = false;
   let palette = null;
   let trns = null;
   const idatChunks = [];
@@ -57,27 +67,36 @@ export function decodePng(buffer) {
     const type = buf.toString('ascii', offset + 4, offset + 8);
     const dataStart = offset + 8;
     const dataEnd = dataStart + length;
-    if (dataEnd + 4 > buf.length) {
-      throw new Error(`Truncated PNG chunk: ${type}`);
+    if (length > buf.length || dataEnd + 4 > buf.length) {
+      throw badPng(`Truncated PNG chunk: ${type}`);
     }
     const chunkData = buf.subarray(dataStart, dataEnd);
 
     if (type === 'IHDR') {
+      if (sawIhdr) throw badPng('Duplicate PNG IHDR chunk');
+      if (chunkData.length !== 13) throw badPng('Invalid PNG IHDR chunk length');
+      sawIhdr = true;
       width = chunkData.readUInt32BE(0);
       height = chunkData.readUInt32BE(4);
       bitDepth = chunkData[8];
       colorType = chunkData[9];
       const compression = chunkData[10];
       const filterMethod = chunkData[11];
-      interlace = chunkData[12];
+      const interlace = chunkData[12];
       if (compression !== 0 || filterMethod !== 0) {
-        throw new Error('Unsupported PNG compression/filter method');
+        throw badPng('Unsupported PNG compression/filter method');
       }
       if (bitDepth !== 8) {
-        throw new Error(`Unsupported PNG bit depth: ${bitDepth} (expected 8-bit)`);
+        throw badPng(`Unsupported PNG bit depth: ${bitDepth} (expected 8-bit)`);
       }
       if (interlace !== 0) {
-        throw new Error('Interlaced Adam7 PNGs are not supported');
+        throw badPng('Interlaced Adam7 PNGs are not supported');
+      }
+      if (width <= 0 || height <= 0 || width > maxDimension || height > maxDimension) {
+        throw badPng(`PNG dimensions ${width}x${height} exceed safe limit (${maxDimension}px max side)`);
+      }
+      if (width * height > maxPixels) {
+        throw badPng(`PNG pixel count ${width * height} exceeds safe limit (${maxPixels} pixels)`);
       }
     } else if (type === 'PLTE') {
       palette = chunkData;
@@ -92,8 +111,8 @@ export function decodePng(buffer) {
     offset = dataEnd + 4;
   }
 
-  if (width <= 0 || height <= 0 || idatChunks.length === 0) {
-    throw new Error('Incomplete PNG image data');
+  if (!sawIhdr || width <= 0 || height <= 0 || idatChunks.length === 0) {
+    throw badPng('Incomplete PNG image data');
   }
 
   let bytesPerPixel;
@@ -102,13 +121,23 @@ export function decodePng(buffer) {
   else if (colorType === 3) bytesPerPixel = 1;
   else if (colorType === 4) bytesPerPixel = 2;
   else if (colorType === 6) bytesPerPixel = 4;
-  else throw new Error(`Unsupported PNG color type: ${colorType}`);
+  else throw badPng(`Unsupported PNG color type: ${colorType}`);
 
-  const inflated = zlib.inflateSync(Buffer.concat(idatChunks));
   const stride = width * bytesPerPixel;
   const expectedLen = (stride + 1) * height;
+
+  let inflated;
+  try {
+    inflated = zlib.inflateSync(Buffer.concat(idatChunks), { maxOutputLength: expectedLen });
+  } catch (err) {
+    if (err?.code === 'ERR_BUFFER_TOO_LARGE' || /Cannot create a Buffer|maxOutputLength/i.test(err?.message || '')) {
+      throw badPng('PNG decompression bomb rejected (inflated data exceeds image bounds)');
+    }
+    throw badPng(`Corrupt PNG deflate stream: ${err.message}`);
+  }
+
   if (inflated.length < expectedLen) {
-    throw new Error('Corrupt PNG scanline data');
+    throw badPng('Corrupt PNG scanline data');
   }
 
   const raw = new Uint8Array(stride * height);
@@ -130,13 +159,12 @@ export function decodePng(buffer) {
       else if (filter === 2) recon = (val + b) & 0xff;
       else if (filter === 3) recon = (val + ((a + b) >>> 1)) & 0xff;
       else if (filter === 4) recon = (val + paethPredictor(a, b, c)) & 0xff;
-      else throw new Error(`Invalid PNG filter byte: ${filter}`);
+      else throw badPng(`Invalid PNG filter byte: ${filter}`);
 
       raw[rowOut + x] = recon;
     }
   }
 
-  // Convert to normalized 4-channel RGBA
   const rgba = new Uint8Array(width * height * 4);
   if (colorType === 6) {
     rgba.set(raw);
@@ -164,7 +192,7 @@ export function decodePng(buffer) {
       rgba[j + 3] = raw[i + 1];
     }
   } else if (colorType === 3) {
-    if (!palette) throw new Error('Indexed PNG missing PLTE chunk');
+    if (!palette) throw badPng('Indexed PNG missing PLTE chunk');
     for (let i = 0, j = 0; i < raw.length; i++, j += 4) {
       const idx = raw[i];
       rgba[j] = palette[idx * 3] ?? 0;
@@ -187,28 +215,24 @@ function makeChunk(type, data) {
   return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
 }
 
-/**
- * Encodes an RGBA Uint8Array into a valid, compact PNG Buffer (Sub-filtered + zlib deflate).
- */
 export function encodePngRgba(width, height, rgba) {
-  if (width <= 0 || height <= 0) {
-    throw new Error('Invalid PNG dimensions');
+  if (width <= 0 || height <= 0 || width > MAX_PNG_DIMENSION || height > MAX_PNG_DIMENSION) {
+    throw badPng('Invalid PNG dimensions');
   }
   const stride = width * 4;
   if (rgba.length !== stride * height) {
-    throw new Error(`RGBA buffer size mismatch: got ${rgba.length}, expected ${stride * height}`);
+    throw badPng(`RGBA buffer size mismatch: got ${rgba.length}, expected ${stride * height}`);
   }
 
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
+  ihdr[8] = 8;
+  ihdr[9] = 6;
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
 
-  // Apply PNG Sub filter (filter=1) for strong compression on flat UI screenshots
   const raw = Buffer.alloc((stride + 1) * height);
   for (let y = 0; y < height; y++) {
     const outRow = y * (stride + 1);
@@ -229,10 +253,6 @@ export function encodePngRgba(width, height, rgba) {
   ]);
 }
 
-/**
- * NTSC YIQ perceptual color difference squared between two RGBA pixels (pre-blended on white).
- * Matches pixelmatch perceptual distance semantics without external packages.
- */
 function yiqDeltaSq(r1, g1, b1, a1, r2, g2, b2, a2) {
   if (r1 === r2 && g1 === g2 && b1 === b2 && a1 === a2) return 0;
 
@@ -265,17 +285,19 @@ export function sha256Hex(buf) {
 }
 
 /**
- * Compares two PNG buffers and produces a high-contrast visual diff PNG when changes exist.
- * Handles dimension mismatches cleanly by expanding the diff canvas to union dimensions.
+ * Compares two PNG buffers with perceptual NTSC YIQ distance.
+ * Accepts optional pre-decoded `currentDecoded` to avoid double decoding.
  */
 export function comparePngBuffers(baselineBuf, currentBuf, {
   threshold = 0.1,
   includeDiffBuffer = true,
+  currentDecoded = null,
+  maxPixels = MAX_PNG_PIXELS,
 } = {}) {
   const baseHash = sha256Hex(baselineBuf);
   const currHash = sha256Hex(currentBuf);
 
-  const currImg = decodePng(currentBuf);
+  const currImg = currentDecoded || decodePng(currentBuf, { maxPixels });
   if (baseHash === currHash) {
     return {
       identicalBytes: true,
@@ -291,12 +313,17 @@ export function comparePngBuffers(baselineBuf, currentBuf, {
     };
   }
 
-  const baseImg = decodePng(baselineBuf);
+  const baseImg = decodePng(baselineBuf, { maxPixels });
   const outW = Math.max(baseImg.width, currImg.width);
   const outH = Math.max(baseImg.height, currImg.height);
-  const dimensionMismatch = baseImg.width !== currImg.width || baseImg.height !== currImg.height;
   const totalPixels = outW * outH;
-  const maxDelta = 35215 * threshold * threshold;
+  if (totalPixels > maxPixels) {
+    throw badPng(`Combined visual diff canvas ${outW}x${outH} (${totalPixels} px) exceeds safe limit (${maxPixels} px)`);
+  }
+
+  const dimensionMismatch = baseImg.width !== currImg.width || baseImg.height !== currImg.height;
+  const safeThreshold = Number.isFinite(Number(threshold)) ? Math.max(0, Math.min(1, Number(threshold))) : 0.1;
+  const maxDelta = 35215 * safeThreshold * safeThreshold;
 
   const diffRgba = includeDiffBuffer ? new Uint8Array(outW * outH * 4) : null;
   let diffPixels = 0;
@@ -310,7 +337,6 @@ export function comparePngBuffers(baselineBuf, currentBuf, {
       if (!inBase || !inCurr) {
         diffPixels += 1;
         if (diffRgba) {
-          // Amber-orange highlight for layout size shift regions
           diffRgba[outIdx] = 245;
           diffRgba[outIdx + 1] = 158;
           diffRgba[outIdx + 2] = 11;
@@ -336,14 +362,12 @@ export function comparePngBuffers(baselineBuf, currentBuf, {
       if (delta > maxDelta) {
         diffPixels += 1;
         if (diffRgba) {
-          // Vivid magenta highlight for visual pixel regressions
           diffRgba[outIdx] = 255;
           diffRgba[outIdx + 1] = 46;
           diffRgba[outIdx + 2] = 136;
           diffRgba[outIdx + 3] = 255;
         }
       } else if (diffRgba) {
-        // Muted grayscale context of unchanged UI so diff region stands out clearly
         const luma = Math.round((r1 * 0.299 + g1 * 0.587 + b1 * 0.114) * 0.35 + 18);
         diffRgba[outIdx] = luma;
         diffRgba[outIdx + 1] = luma;

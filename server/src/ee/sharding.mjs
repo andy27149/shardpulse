@@ -1,8 +1,17 @@
+// SPDX-License-Identifier: LicenseRef-ShardPulse-Commercial
 import crypto from 'node:crypto';
-import { ensureDefaultProject } from './db.mjs';
+import { ensureDefaultProject } from '../db.mjs';
 
 const DEFAULT_SPEC_ESTIMATE_MS = 10_000;
 const EWMA_ALPHA = 0.35;
+
+function safeRollback(db) {
+  try {
+    db.exec('ROLLBACK');
+  } catch {
+    // ignore if transaction already rolled back
+  }
+}
 
 /**
  * Registers or joins a CI run idempotently (multiple CI matrix workers can call this
@@ -17,7 +26,7 @@ export function registerRun(db, {
   specs = [],
 }) {
   if (!ciBuildId || typeof ciBuildId !== 'string') {
-    throw new Error('ciBuildId is required');
+    throw Object.assign(new Error('ciBuildId is required'), { statusCode: 400 });
   }
   ensureDefaultProject(db, projectId);
 
@@ -73,7 +82,7 @@ export function registerRun(db, {
     db.exec('COMMIT');
     return run;
   } catch (err) {
-    db.exec('ROLLBACK');
+    safeRollback(db);
     throw err;
   }
 }
@@ -95,10 +104,8 @@ export function reclaimStaleLeases(db, runId, leaseTimeoutMs = 120_000, now = Da
 
 /**
  * Atomically leases the next batch of spec files using Longest-Processing-Time-First (LPT).
- * - When dynamicSharding is enabled (Team/Business): orders by estimated_ms DESC (LPT)
- *   and packs up to batchSize (or targetBatchMs) so slow specs start immediately and
- *   fast specs fill the tail cleanly.
- * - When dynamicSharding is disabled (Community): falls back to alphabetical order.
+ * - Team / Business: unlimited concurrent workers + LPT duration ordering (slowest first).
+ * - Community: up to maxConcurrentWorkers (default 2) + alphabetical ordering.
  */
 export function claimNextSpecs(db, {
   runId,
@@ -106,16 +113,34 @@ export function claimNextSpecs(db, {
   batchSize = 1,
   leaseTimeoutMs = 120_000,
   dynamicSharding = true,
+  maxConcurrentWorkers = Infinity,
   now = Date.now(),
 }) {
   if (!runId || !workerId) {
-    throw new Error('runId and workerId are required');
+    throw Object.assign(new Error('runId and workerId are required'), { statusCode: 400 });
   }
   const safeBatch = Math.max(1, Math.min(20, Number(batchSize) || 1));
 
   db.exec('BEGIN IMMEDIATE');
   try {
     reclaimStaleLeases(db, runId, leaseTimeoutMs, now);
+
+    // Enforce concurrent worker cap on Community edition so teams can test locally (<=2 workers)
+    // while multi-runner CI sharding (3+ workers + LPT) requires Team or Business.
+    if (Number.isFinite(maxConcurrentWorkers)) {
+      const distinctWorkers = db.prepare(`
+        SELECT DISTINCT worker_id FROM shard_tasks
+        WHERE run_id = ? AND worker_id IS NOT NULL
+      `).all(runId).map((r) => r.worker_id);
+
+      if (!distinctWorkers.includes(workerId) && distinctWorkers.length >= maxConcurrentWorkers) {
+        safeRollback(db);
+        throw Object.assign(
+          new Error(`Community edition supports up to ${maxConcurrentWorkers} concurrent sharding workers per run. Activate a Team ($99/mo) license for unlimited workers and dynamic LPT sharding.`),
+          { statusCode: 403 }
+        );
+      }
+    }
 
     const orderBy = dynamicSharding
       ? 'estimated_ms DESC, spec_file ASC'
@@ -171,7 +196,7 @@ export function claimNextSpecs(db, {
       },
     };
   } catch (err) {
-    db.exec('ROLLBACK');
+    safeRollback(db);
     throw err;
   }
 }
@@ -205,7 +230,7 @@ export function completeSpecTask(db, {
   try {
     const run = db.prepare('SELECT * FROM runs WHERE id = ?').get(runId);
     if (!run) {
-      throw new Error(`Run not found: ${runId}`);
+      throw Object.assign(new Error(`Run not found: ${runId}`), { statusCode: 404 });
     }
 
     const updateRes = db.prepare(`
@@ -218,7 +243,6 @@ export function completeSpecTask(db, {
     `).run(workerId || null, now, safeDuration, runId, specFile);
 
     if (updateRes.changes === 1) {
-      // Update historical EWMA duration for this spec
       const existing = db.prepare(
         'SELECT ewma_ms, samples FROM spec_durations WHERE project_id = ? AND spec_file = ?'
       ).get(run.project_id, specFile);
@@ -258,7 +282,7 @@ export function completeSpecTask(db, {
     db.exec('COMMIT');
     return updatedRun;
   } catch (err) {
-    db.exec('ROLLBACK');
+    safeRollback(db);
     throw err;
   }
 }

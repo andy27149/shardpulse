@@ -1,14 +1,27 @@
 {
   "name": "@shardpulse/playwright",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
-  "description": "Drop-in dynamic sharding runner & Playwright reporter for self-hosted ShardPulse servers.",
+  "description": "Drop-in dynamic sharding runner, Playwright reporter, and self-hosted visual regression helper for ShardPulse.",
   "main": "./src/reporter.mjs",
+  "types": "./types/reporter.d.ts",
   "exports": {
-    ".": "./src/reporter.mjs",
-    "./reporter": "./src/reporter.mjs",
-    "./runner": "./src/runner.mjs",
-    "./visual": "./src/visual.mjs"
+    ".": {
+      "types": "./types/reporter.d.ts",
+      "default": "./src/reporter.mjs"
+    },
+    "./reporter": {
+      "types": "./types/reporter.d.ts",
+      "default": "./src/reporter.mjs"
+    },
+    "./runner": {
+      "types": "./types/runner.d.ts",
+      "default": "./src/runner.mjs"
+    },
+    "./visual": {
+      "types": "./types/visual.d.ts",
+      "default": "./src/visual.mjs"
+    }
   },
   "bin": {
     "shardpulse-run": "bin/shardpulse-run.mjs"
@@ -16,6 +29,7 @@
   "files": [
     "bin/",
     "src/",
+    "types/",
     "README.md"
   ],
   "homepage": "https://shardpulse.dstchecker.com",

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { encodePngRgba, decodePng, comparePngBuffers } from '../src/png-diff.mjs';
+import { encodePngRgba, decodePng, comparePngBuffers } from '../src/ee/png-diff.mjs';
 import { createShardPulseApp } from '../src/app.mjs';
 import { generateLicenseKeyPair, signLicense, TIERS } from '../src/license.mjs';
 import { captureVisualSnapshot } from '../../packages/playwright-client/src/visual.mjs';
@@ -105,13 +105,14 @@ test('Full self-hosted Visual Diff lifecycle: license gate, upload, approve base
     const baselinePng = makeSolidPng(32, 24, [15, 23, 42, 255], { x: 4, y: 4, w: 8, h: 6, color: [34, 197, 94, 255] });
     const changedPng = makeSolidPng(32, 24, [15, 23, 42, 255], { x: 4, y: 4, w: 8, h: 6, color: [239, 68, 68, 255] });
 
-    // Unlicensed -> blocked with 403
-    const blocked = await fetch(`${baseUrl}/api/v1/runs/${run1Id}/visuals?name=checkout-card`, {
+    // Community edition allows up to 25 visual baselines free for real local evaluation!
+    // Verify Community upload succeeds (201) and baseline approval works out of the box.
+    const freeTrial = await fetch(`${baseUrl}/api/v1/runs/${run1Id}/visuals?name=community-smoke`, {
       method: 'POST',
       headers: { 'content-type': 'image/png' },
       body: baselinePng,
     });
-    assert.equal(blocked.status, 403);
+    assert.equal(freeTrial.status, 201);
 
     // Activate Team License
     const act = await fetch(`${baseUrl}/api/v1/license`, {
@@ -200,7 +201,7 @@ test('Full self-hosted Visual Diff lifecycle: license gate, upload, approve base
     const diffBytes = Buffer.from(await diffPngRes.arrayBuffer());
     assert.equal(decodePng(diffBytes).width, 32);
 
-    // Verify MCP list_visual_diffs returns pending snapshots
+    // Verify MCP list_visual_diffs returns pending snapshots (2 in Run 3)
     const mcpRes = await fetch(`${baseUrl}/mcp`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -224,7 +225,7 @@ test('Full self-hosted Visual Diff lifecycle: license gate, upload, approve base
     }).then((r) => r.json());
     assert.equal(bulk.approvedCount, 2);
 
-    // Confirm baselines table now has 2 baselines
+    // Confirm baselines table now has 2 baselines (checkout-card + pricing-tiers)
     const baselines = await fetch(`${baseUrl}/api/v1/visuals/baselines`).then((r) => r.json());
     assert.equal(baselines.baselines.length, 2);
   } finally {

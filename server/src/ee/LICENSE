@@ -1,0 +1,35 @@
+ShardPulse Enterprise Edition (EE) Commercial License
+
+Copyright (c) 2026 Ruixin Yang (ShardPulse). All rights reserved.
+
+This license governs all files located within the `server/src/ee/` directory
+(each marked with `SPDX-License-Identifier: LicenseRef-ShardPulse-Commercial`).
+
+1. Evaluation & Community Tier Allowance
+   You may compile, run, and evaluate the software in `server/src/ee/` solely
+   within the enforced Community tier limits built into the unmodified
+   ShardPulse server (up to 2 projects, 2 concurrent sharding workers, and 25
+   visual baselines) for non-commercial or internal evaluation purposes.
+
+2. Commercial License Requirement
+   Production use beyond Community limits—including Dynamic LPT Duration
+   Sharding across >2 concurrent workers, Flaky Test Auto-Quarantine, Local
+   Private MCP Server integration, and >25 Visual Regression Baselines—requires
+   a valid, unexpired ShardPulse Team or Business license key issued by
+   ShardPulse.
+
+3. Restrictions
+   You may NOT:
+   (a) circumvent, disable, remove, or tamper with license verification or tier
+       enforcement checks in `server/src/ee/` or `server/src/license.mjs`;
+   (b) redistribute, sublicense, or offer `server/src/ee/` as a hosted or
+       competing commercial service without written authorization from
+       ShardPulse.
+
+4. Disclaimer
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR
+   OTHER LIABILITY ARISING FROM THE USE OF THIS SOFTWARE.
+
+For commercial licensing inquiries, visit https://shardpulse.dstchecker.com
+or contact ruixiny459@gmail.com.
