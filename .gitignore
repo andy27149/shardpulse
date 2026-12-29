@@ -1,0 +1,9 @@
+node_modules/
+.shardpulse-data/
+.billing-data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.pem
+.env
+.env.local

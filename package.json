@@ -1,0 +1,17 @@
+{
+  "name": "shardpulse-monorepo",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Self-hosted Playwright dynamic sharding orchestrator, visual regression approval, flaky test auto-quarantine, and zero-download trace viewer.",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node server/src/index.mjs",
+    "start:billing": "node billing/src/server.mjs",
+    "test": "node --test server/test/*.test.mjs packages/playwright-client/test/*.test.mjs billing/test/*.test.mjs",
+    "benchmark": "node benchmark/run-benchmark.mjs",
+    "keygen": "node server/src/license-cli.mjs"
+  }
+}

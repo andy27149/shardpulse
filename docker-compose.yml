@@ -1,0 +1,24 @@
+services:
+  shardpulse:
+    build: .
+    image: ghcr.io/andy27149/shardpulse:latest
+    container_name: shardpulse
+    restart: unless-stopped
+    ports:
+      - "4100:4100"
+    environment:
+      PORT: 4100
+      SHARDPULSE_DATA_DIR: /data
+      # Optional: Protect CI ingest & MCP with a shared bearer token
+      # SHARDPULSE_API_TOKEN: change-me-in-production
+      # Optional: Activate Team ($99/mo) or Business ($249/mo) offline Ed25519 license
+      # SHARDPULSE_LICENSE_KEY: SP1.eyJ...
+    volumes:
+      - shardpulse_data:/data
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+volumes:
+  shardpulse_data:

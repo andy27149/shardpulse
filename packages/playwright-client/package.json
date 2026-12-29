@@ -1,0 +1,21 @@
+{
+  "name": "@shardpulse/playwright",
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Drop-in dynamic sharding runner & Playwright reporter for self-hosted ShardPulse servers.",
+  "main": "./src/reporter.mjs",
+  "exports": {
+    ".": "./src/reporter.mjs",
+    "./reporter": "./src/reporter.mjs",
+    "./runner": "./src/runner.mjs",
+    "./visual": "./src/visual.mjs"
+  },
+  "bin": {
+    "shardpulse-run": "./bin/shardpulse-run.mjs"
+  },
+  "keywords": ["playwright", "sharding", "flaky-tests", "visual-regression", "lost-pixel-alternative", "ci", "trace-viewer", "self-hosted"],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
