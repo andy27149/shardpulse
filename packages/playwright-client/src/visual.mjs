@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { detectCiContext } from './runner.mjs';
+import { detectCiContext, fetchWithRetry } from './runner.mjs';
 
 /**
  * Drop-in Playwright visual regression helper for self-hosted ShardPulse servers.
  * - Auto-detects viewport and browser name (chromium / firefox / webkit) from Playwright Page/Locator.
- * - Auto-registers a run if SHARDPULSE_RUN_ID is not already set (so standalone `npx playwright test` works).
+ * - Safely supports both Page (with fullPage) and Locator (without fullPage).
+ * - Auto-registers/joins a run if SHARDPULSE_RUN_ID is unset (using inherited SHARDPULSE_BUILD_ID).
  * - Defaults `failOnDiff` to `true` so visual regressions fail CI automatically unless opted out.
  */
 export async function captureVisualSnapshot(target, name, options = {}) {
@@ -14,6 +15,7 @@ export async function captureVisualSnapshot(target, name, options = {}) {
   let runId = options.runId || process.env.SHARDPULSE_RUN_ID || '';
 
   if (!serverUrl) {
+    console.warn(`[ShardPulse] SHARDPULSE_URL is not set; skipping visual snapshot "${name}".`);
     return { skipped: true, reason: 'SHARDPULSE_URL not set' };
   }
 
@@ -21,7 +23,7 @@ export async function captureVisualSnapshot(target, name, options = {}) {
     const ci = detectCiContext();
     const regHeaders = { 'content-type': 'application/json' };
     if (apiToken) regHeaders.authorization = `Bearer ${apiToken}`;
-    const regRes = await fetch(`${serverUrl}/api/v1/runs`, {
+    const regRes = await fetchWithRetry(`${serverUrl}/api/v1/runs`, {
       method: 'POST',
       headers: regHeaders,
       body: JSON.stringify({
@@ -47,7 +49,8 @@ export async function captureVisualSnapshot(target, name, options = {}) {
   if (Buffer.isBuffer(target)) {
     imageBuffer = target;
   } else if (target && typeof target.screenshot === 'function') {
-    const pageObj = typeof target.page === 'function' ? target.page() : target;
+    const isLocator = typeof target.page === 'function';
+    const pageObj = isLocator ? target.page() : target;
     if (!viewport && typeof pageObj?.viewportSize === 'function') {
       const vp = pageObj.viewportSize();
       if (vp?.width && vp?.height) viewport = `${vp.width}x${vp.height}`;
@@ -59,11 +62,14 @@ export async function captureVisualSnapshot(target, name, options = {}) {
         detectedBrowser = '';
       }
     }
-    imageBuffer = await target.screenshot({
+    const shotOpts = {
       type: 'png',
-      fullPage: Boolean(options.fullPage),
       animations: options.animations || 'disabled',
-    });
+    };
+    if (!isLocator) {
+      shotOpts.fullPage = Boolean(options.fullPage);
+    }
+    imageBuffer = await target.screenshot(shotOpts);
   } else {
     throw new Error('captureVisualSnapshot expects a Playwright Page, Locator, or PNG Buffer');
   }
@@ -81,13 +87,20 @@ export async function captureVisualSnapshot(target, name, options = {}) {
   const headers = { 'content-type': 'image/png' };
   if (apiToken) headers.authorization = `Bearer ${apiToken}`;
 
-  const resp = await fetch(`${serverUrl}/api/v1/runs/${encodeURIComponent(runId)}/visuals?${qs}`, {
+  const resp = await fetchWithRetry(`${serverUrl}/api/v1/runs/${encodeURIComponent(runId)}/visuals?${qs}`, {
     method: 'POST',
     headers,
     body: imageBuffer,
   });
 
-  const payload = await resp.json();
+  const rawText = await resp.text();
+  let payload = {};
+  try {
+    payload = rawText ? JSON.parse(rawText) : {};
+  } catch {
+    payload = { error: rawText.slice(0, 300) };
+  }
+
   if (!resp.ok) {
     throw new Error(`ShardPulse visual upload failed (${resp.status}): ${payload.error || 'unknown error'}`);
   }

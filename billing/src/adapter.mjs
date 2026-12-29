@@ -1,7 +1,8 @@
+// SPDX-License-Identifier: MIT
 /**
- * Pluggable Merchant-of-Record (MoR) payment adapter contract.
- * Start with CreemAdapter (Mainland China individual -> Alipay), then drop in
- * PaddleAdapter (HK Limited -> Airwallex/SWIFT) with zero license-engine changes.
+ * Payment Provider Adapter Interface.
+ * Keeps license fulfillment and compliance ledger generation decoupled from
+ * any specific Merchant of Record (Creem, Paddle, Stripe).
  */
 export class PaymentAdapter {
   get providerName() {
@@ -18,16 +19,15 @@ export class PaymentAdapter {
 }
 
 export class PaddleAdapterStub extends PaymentAdapter {
-  constructor({ webhookSecret }) {
-    super();
-    this.webhookSecret = webhookSecret;
-  }
-
   get providerName() {
     return 'paddle';
   }
 
   verifySignature() {
-    throw new Error('PaddleAdapter activates once you upgrade to HK Limited + Paddle MoR.');
+    throw new Error('PaddleAdapter is not enabled in this deployment.');
+  }
+
+  parseEvent() {
+    throw new Error('PaddleAdapter is not enabled in this deployment.');
   }
 }

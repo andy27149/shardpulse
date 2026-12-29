@@ -14,11 +14,13 @@ services:
       # Optional: Activate Team ($99/mo) or Business ($249/mo) offline Ed25519 license
       # SHARDPULSE_LICENSE_KEY: SP1.eyJ...
     volumes:
+      # Named volume (recommended). If using a host bind mount (./data:/data), run: chown -R 1001:1001 ./data
       - shardpulse_data:/data
     deploy:
       resources:
         limits:
-          memory: 512M
+          # ~77 MB idle/sharding RSS; 1G gives headroom for concurrent full-page visual PNG diffs
+          memory: 1G
 
 volumes:
   shardpulse_data:

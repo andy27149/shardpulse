@@ -150,7 +150,7 @@ export function verifyLicense(licenseKey, publicKeyPem = DEFAULT_LICENSE_PUBLIC_
     };
   }
 
-  if (!payload.tier || !TIER_FEATURES[payload.tier]) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !Object.hasOwn(TIER_FEATURES, payload.tier)) {
     return {
       valid: false,
       tier: TIERS.COMMUNITY,

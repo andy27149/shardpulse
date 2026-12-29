@@ -68,11 +68,11 @@ export function submitVisualSnapshot(db, artifactStore, {
 
   if (!existingBaseline && Number.isFinite(maxVisualBaselines)) {
     const baselineCount = db.prepare(
-      'SELECT COUNT(*) AS cnt FROM visual_baselines WHERE project_id = ?'
-    ).get(run.project_id)?.cnt || 0;
+      'SELECT COUNT(*) AS cnt FROM visual_baselines'
+    ).get()?.cnt || 0;
     if (baselineCount >= maxVisualBaselines) {
       throw Object.assign(
-        new Error(`Visual baseline limit reached (${maxVisualBaselines}). Upgrade license for more visual baselines.`),
+        new Error(`Visual baseline limit reached (${maxVisualBaselines} per instance). Upgrade license for more visual baselines.`),
         { statusCode: 403 }
       );
     }
@@ -248,12 +248,12 @@ export function reviewVisualSnapshot(db, {
       ).get(snap.project_id, snap.snapshot_key);
       if (!existing) {
         const baselineCount = db.prepare(
-          'SELECT COUNT(*) AS cnt FROM visual_baselines WHERE project_id = ?'
-        ).get(snap.project_id)?.cnt || 0;
+          'SELECT COUNT(*) AS cnt FROM visual_baselines'
+        ).get()?.cnt || 0;
         if (baselineCount >= maxVisualBaselines) {
           safeRollback(db);
           throw Object.assign(
-            new Error(`Visual baseline limit reached (${maxVisualBaselines}). Upgrade license for more visual baselines.`),
+            new Error(`Visual baseline limit reached (${maxVisualBaselines} per instance). Upgrade license for more visual baselines.`),
             { statusCode: 403 }
           );
         }

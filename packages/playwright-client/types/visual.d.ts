@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 export interface CaptureVisualOptions {
   serverUrl?: string;
   runId?: string;
@@ -31,8 +32,18 @@ export interface VisualSnapshotResponse {
   diffUrl?: string | null;
 }
 
+/**
+ * Contravariantly compatible with real Playwright `Page` and `Locator` under `strict: true`.
+ */
+export interface ScreenshotTarget {
+  screenshot(options?: {
+    type?: 'png';
+    animations?: 'disabled' | 'allow';
+  }): Promise<Buffer>;
+}
+
 export function captureVisualSnapshot(
-  target: Buffer | { screenshot(opts?: Record<string, unknown>): Promise<Buffer> },
+  target: Buffer | ScreenshotTarget,
   name: string,
   options?: CaptureVisualOptions
 ): Promise<VisualSnapshotResponse>;

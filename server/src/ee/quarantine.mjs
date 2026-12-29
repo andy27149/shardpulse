@@ -119,6 +119,10 @@ export function recordTestResults(db, {
       const existingQ = checkQuarantined.get(run.project_id, fp);
       const isQuarantined = existingQ ? 1 : 0;
 
+      // Deduplicate by (run_id, fingerprint) so stale-lease reclamation overwrites an earlier
+      // dead worker's failure when a rescue worker re-runs and passes the spec.
+      db.prepare('DELETE FROM test_results WHERE run_id = ? AND fingerprint = ?').run(runId, fp);
+
       const info = insertResult.run(
         runId,
         run.project_id,
@@ -144,7 +148,7 @@ export function recordTestResults(db, {
         quarantined: Boolean(isQuarantined),
       });
 
-      if (autoEnabled && (status === 'flaky' || status === 'failed' || status === 'timedOut')) {
+      if (autoEnabled && (status === 'flaky' || status === 'failed' || status === 'timedOut' || status === 'interrupted')) {
         const stats = computeFlakeStats(db, run.project_id, fp);
         if (stats.totalRuns >= minRuns && stats.flakeRate >= threshold) {
           const reason = `Auto-quarantined: ${(stats.flakeRate * 100).toFixed(1)}% flake rate over ${stats.totalRuns} runs (threshold ${(threshold * 100).toFixed(0)}%)`;
@@ -168,8 +172,8 @@ export function recordTestResults(db, {
     const agg = db.prepare(`
       SELECT
         SUM(CASE WHEN status = 'passed' THEN 1 ELSE 0 END) AS passed,
-        SUM(CASE WHEN status IN ('failed', 'timedOut') AND quarantined = 0 THEN 1 ELSE 0 END) AS hard_failed,
-        SUM(CASE WHEN status IN ('failed', 'timedOut') AND quarantined = 1 THEN 1 ELSE 0 END) AS q_failed,
+        SUM(CASE WHEN status IN ('failed', 'timedOut', 'interrupted') AND quarantined = 0 THEN 1 ELSE 0 END) AS hard_failed,
+        SUM(CASE WHEN status IN ('failed', 'timedOut', 'interrupted') AND quarantined = 1 THEN 1 ELSE 0 END) AS q_failed,
         SUM(CASE WHEN status = 'flaky' THEN 1 ELSE 0 END) AS flaky,
         SUM(CASE WHEN status = 'skipped' THEN 1 ELSE 0 END) AS skipped
       FROM test_results
@@ -213,7 +217,12 @@ export function recordTestResults(db, {
 }
 
 export function setManualQuarantine(db, { projectId, specFile, testTitle, reason = 'Manual quarantine', quarantined = true }) {
-  const fp = testFingerprint(specFile, testTitle);
+  const cleanSpec = String(specFile || '').trim();
+  const cleanTitle = String(testTitle || '').trim();
+  if (!cleanSpec || !cleanTitle) {
+    throw Object.assign(new Error('specFile and testTitle are required'), { statusCode: 400 });
+  }
+  const fp = testFingerprint(cleanSpec, cleanTitle);
   if (!quarantined) {
     const res = db.prepare(
       'DELETE FROM quarantined_tests WHERE project_id = ? AND fingerprint = ?'
@@ -229,7 +238,7 @@ export function setManualQuarantine(db, { projectId, specFile, testTitle, reason
       reason = excluded.reason,
       mode = 'manual',
       quarantined_at = excluded.quarantined_at
-  `).run(projectId, fp, specFile, testTitle, reason, stats.flakeRate, stats.totalRuns, Date.now());
+  `).run(projectId, fp, cleanSpec, cleanTitle, reason, stats.flakeRate, stats.totalRuns, Date.now());
   return { fingerprint: fp, quarantined: true, mode: 'manual' };
 }
 

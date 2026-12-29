@@ -125,8 +125,8 @@ export function claimNextSpecs(db, {
   try {
     reclaimStaleLeases(db, runId, leaseTimeoutMs, now);
 
-    // Enforce concurrent worker cap on Community edition so teams can test locally (<=2 workers)
-    // while multi-runner CI sharding (3+ workers + LPT) requires Team or Business.
+    // Enforce concurrent worker AND active-lease cap on Community edition so sharing a workerId
+    // cannot bypass the 2-worker free tier limit.
     if (Number.isFinite(maxConcurrentWorkers)) {
       const distinctWorkers = db.prepare(`
         SELECT DISTINCT worker_id FROM shard_tasks
@@ -140,7 +140,22 @@ export function claimNextSpecs(db, {
           { statusCode: 403 }
         );
       }
+
+      const activeLeased = db.prepare(
+        "SELECT COUNT(*) AS cnt FROM shard_tasks WHERE run_id = ? AND status = 'leased'"
+      ).get(runId)?.cnt || 0;
+      if (activeLeased >= maxConcurrentWorkers) {
+        safeRollback(db);
+        throw Object.assign(
+          new Error(`Community edition supports up to ${maxConcurrentWorkers} concurrently leased specs per run. Activate a Team ($99/mo) license for unlimited concurrency.`),
+          { statusCode: 403 }
+        );
+      }
     }
+
+    const effectiveBatch = Number.isFinite(maxConcurrentWorkers)
+      ? Math.min(safeBatch, 1)
+      : safeBatch;
 
     const orderBy = dynamicSharding
       ? 'estimated_ms DESC, spec_file ASC'
@@ -152,7 +167,7 @@ export function claimNextSpecs(db, {
       WHERE run_id = ? AND status = 'pending'
       ORDER BY ${orderBy}
       LIMIT ?
-    `).all(runId, safeBatch);
+    `).all(runId, effectiveBatch);
 
     const updateStmt = db.prepare(`
       UPDATE shard_tasks

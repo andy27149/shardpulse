@@ -211,3 +211,37 @@ export function ensureDefaultProject(db, projectId = 'default', name = 'Default 
   `).run(projectId, name, now);
   return db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
 }
+
+/**
+ * Runs a synchronous SQLite write transaction (`BEGIN IMMEDIATE ... COMMIT`) with
+ * bounded retry on transient SQLITE_BUSY / SQLITE_LOCKED contention, mapping exhausted
+ * lock contention to HTTP 503 so clients can back off cleanly.
+ */
+export function withWriteTransaction(db, fn, maxAttempts = 4) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      db.exec('BEGIN IMMEDIATE');
+    } catch (err) {
+      const busy = err?.errcode === 5 || err?.errcode === 6 || /database is locked/i.test(err?.message || '');
+      if (busy && attempt < maxAttempts) continue;
+      if (busy) {
+        throw Object.assign(new Error('Database temporarily busy; please retry'), { statusCode: 503 });
+      }
+      throw err;
+    }
+
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      const busy = err?.errcode === 5 || err?.errcode === 6 || /database is locked/i.test(err?.message || '');
+      if (busy && attempt < maxAttempts) continue;
+      if (busy) {
+        throw Object.assign(new Error('Database temporarily busy; please retry'), { statusCode: 503 });
+      }
+      throw err;
+    }
+  }
+}

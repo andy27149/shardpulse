@@ -6,33 +6,38 @@
   <title>Terms of Service — ShardPulse</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0e14'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%2338bdf8'/%3E%3C/svg%3E" />
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; line-height: 1.7; color: #1e293b; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px 60px; line-height: 1.7; color: #1e293b; }
     h1, h2 { color: #0f172a; }
     a { color: #0284c7; }
     .meta { color: #64748b; font-size: 14px; }
+    footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #e2e8f0; font-size: 13px; color: #64748b; }
   </style>
 </head>
 <body>
   <p><a href="/">&larr; Back to ShardPulse</a></p>
   <h1>Terms of Service</h1>
-  <p class="meta">Effective Date: December 29, 2026 &bull; Operator: Ruixin Yang (sole proprietor trading as ShardPulse)</p>
+  <p class="meta">Effective Date: December 29, 2026 &bull; Operator: Ruixin Yang (sole proprietor trading as ShardPulse, China)</p>
 
   <h2>1. Software License</h2>
-  <p>ShardPulse is self-hosted software distributed as a Docker container and companion npm package (<code>@shardpulse/playwright</code>). The Community Core and Playwright client are licensed under the MIT License. Commercial modules inside <code>server/src/ee/</code> (Dynamic LPT CI Sharding across &gt;2 workers, Flaky Test Auto-Quarantine, Local MCP Server, and &gt;25 Visual Regression Baselines) are governed by the ShardPulse EE Commercial License and require an active paid Team or Business license key.</p>
+  <p>ShardPulse is self-hosted software distributed as a Docker container and companion npm package (<code>@shardpulse/playwright</code>). The server core (<code>server/src/*.mjs</code>) and Playwright client are licensed under the MIT License. Commercial modules inside <code>server/src/ee/</code> are governed by the ShardPulse EE Commercial License, which permits free personal, evaluation, or internal commercial production use within unmodified Community limits (up to 2 projects, 2 concurrent workers per run, 25 visual baselines per instance, 1 instance) and requires a valid paid Team or Business license key beyond those limits.</p>
 
-  <h2>2. Flat-Rate Instance Licensing</h2>
-  <p>Paid Team ($99/month, 1 instance, up to 500 visual baselines) and Business ($249/month, up to 5 instances, unlimited visual baselines, 24h priority email support) subscriptions grant your organization a non-exclusive, non-transferable license to activate commercial features on your licensed self-hosted ShardPulse instances, with unlimited seats and unlimited test runs on your own infrastructure.</p>
+  <h2>2. Flat-Rate Instance Licensing &amp; Offline Keys</h2>
+  <p>Paid Team ($99/month: 1 self-hosted instance, unlimited seats/projects/workers, up to 500 visual baselines per instance, auto-quarantine, local MCP) and Business ($249/month: up to 5 self-hosted instances, unlimited visual baselines, 24h priority email support) subscriptions grant your organization a non-exclusive, non-transferable license on your own infrastructure. Licenses are delivered as signed offline Ed25519 keys (<code>SP1...</code>) with a 14-day renewal grace buffer; each monthly renewal emails an updated offline key to rotate without downtime.</p>
 
   <h2>3. Billing &amp; Merchant of Record</h2>
-  <p>All payments, invoicing, and applicable sales taxes/VAT are processed by our authorized Merchant of Record, <strong>Creem (Armitage Labs O&Uuml;)</strong>. Subscriptions renew automatically unless canceled prior to the renewal date. Upon expiration or cancellation, your self-hosted instance gracefully reverts to the free Community tier without deleting your local SQLite data or artifacts.</p>
+  <p>All payments, invoicing, and applicable sales taxes/VAT are processed by our authorized Merchant of Record, <strong>Creem (Armitage Labs O&Uuml;)</strong>. Subscriptions renew monthly until canceled via your Creem customer portal. Upon expiration or cancellation, your self-hosted instance gracefully reverts to the free Community tier without deleting your local SQLite data or artifacts.</p>
 
   <h2>4. Self-Hosted Responsibility &amp; Limitation of Liability</h2>
   <p>Because ShardPulse runs exclusively inside your own infrastructure, you remain solely responsible for infrastructure availability, backups, HTTPS termination, and network access control. The software is provided "as is" without warranty of any kind. To the maximum extent permitted by law, our aggregate liability shall not exceed the license fees paid by you in the preceding twelve (12) months.</p>
 
   <h2>5. Trademarks &amp; Governing Law</h2>
-  <p>ShardPulse is an independent third-party product and is not affiliated with or endorsed by Microsoft Corporation. Playwright is a trademark of Microsoft Corporation. Any dispute arising out of these Terms shall first be addressed in good faith via email before formal resolution under applicable commercial law.</p>
+  <p>ShardPulse is an independent third-party product and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation. Playwright is a trademark of Microsoft Corporation. All other product names, logos, and trademarks are the property of their respective owners. These Terms are governed by the laws of the People's Republic of China (excluding conflict-of-law rules), without prejudice to mandatory consumer or merchant protections applicable through Creem (Armitage Labs O&Uuml;). Any dispute shall first be addressed in good faith via email.</p>
 
   <h2>6. Support &amp; Contact</h2>
   <p>For commercial licensing, security inquiries, or billing assistance, contact Ruixin Yang (ShardPulse) at <a href="mailto:ruixiny459@gmail.com">ruixiny459@gmail.com</a>.</p>
+
+  <footer>
+    <a href="/">Home</a> &bull; <a href="/docs">Docs</a> &bull; <a href="/privacy">Privacy Policy</a> &bull; <a href="/refund">Refund Policy</a>
+  </footer>
 </body>
 </html>

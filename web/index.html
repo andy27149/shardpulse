@@ -6,7 +6,7 @@
   <title>ShardPulse — Self-Hosted Playwright Dynamic Sharding &amp; Visual Diff</title>
   <meta name="description" content="Self-hosted Playwright dynamic CI sharding orchestrator, zero-cloud visual diff approval (Lost Pixel / Percy replacement), flaky auto-quarantine, same-origin Trace Viewer, and private local MCP endpoint." />
   <meta property="og:title" content="ShardPulse — Self-Hosted Playwright Dynamic Sharding &amp; Visual Diff" />
-  <meta property="og:description" content="Dynamic duration-based CI sharding, self-hosted visual diff approval, flaky test quarantine, and same-origin Trace Viewer inside your own VPC." />
+  <meta property="og:description" content="Dynamic duration-based CI sharding (-62.3% on skewed suites), self-hosted visual diff approval, flaky test quarantine, and same-origin Trace Viewer inside your own VPC." />
   <meta property="og:type" content="website" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23090d14'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%2338bdf8'/%3E%3C/svg%3E" />
   <style>
@@ -19,6 +19,9 @@
       --muted: #93a4bd;
       --accent: #38bdf8;
       --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --pink: #ff2e88;
       --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
@@ -31,27 +34,48 @@
     .logo { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; color: var(--text); }
     .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
     .nav-links { display: flex; gap: 18px; align-items: center; font-size: 14px; flex-wrap: wrap; }
-    .hero { padding: 64px 0 48px; text-align: center; }
+    .hero { padding: 60px 0 44px; text-align: center; }
     .pill { display: inline-block; font-family: var(--mono); font-size: 12px; color: var(--accent); background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.3); padding: 4px 12px; border-radius: 999px; margin-bottom: 18px; }
     h1 { font-size: clamp(30px, 5vw, 50px); line-height: 1.12; letter-spacing: -0.03em; margin: 0 auto 18px; max-width: 840px; }
-    .sub { font-size: 17px; color: var(--muted); max-width: 700px; margin: 0 auto 24px; }
-    .cmd-box { max-width: 740px; margin: 0 auto 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; font-family: var(--mono); font-size: 12.5px; color: #cbd5e1; text-align: left; overflow-x: auto; }
+    .sub { font-size: 17px; color: var(--muted); max-width: 720px; margin: 0 auto 24px; }
+    .cmd-wrap { max-width: 780px; margin: 0 auto 22px; display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+    .cmd-text { flex: 1; font-family: var(--mono); font-size: 12.5px; color: #cbd5e1; text-align: left; overflow-x: auto; white-space: nowrap; }
+    .copy-btn { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .copy-btn:hover { border-color: var(--accent); }
     .cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-    .btn { padding: 12px 22px; border-radius: 8px; font-weight: 700; font-size: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); display: inline-block; }
+    .btn { padding: 12px 22px; border-radius: 8px; font-weight: 700; font-size: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); display: inline-block; cursor: pointer; }
     .btn.primary { background: var(--accent); color: #05131f; border-color: var(--accent); }
-    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 36px 0 48px; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 36px 0 40px; }
     .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px; text-align: left; }
     .stat .val { font-family: var(--mono); font-size: 26px; font-weight: 800; color: var(--accent); }
     .stat .lbl { font-size: 13px; color: var(--muted); margin-top: 4px; }
     section { padding: 48px 0; border-top: 1px solid var(--border); }
     h2 { font-size: 28px; letter-spacing: -0.02em; margin: 0 0 12px; }
     .lead { color: var(--muted); margin: 0 0 24px; max-width: 760px; }
+    .preview-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+    .preview-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .preview-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .preview-badge { font-family: var(--mono); font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); }
+    .preview-badge.diff { border-color: rgba(255,46,136,.5); color: var(--pink); }
+    .preview-badge.ok { border-color: rgba(34,197,94,.5); color: var(--green); }
+    .demo-stage { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); background: #0b0e14; aspect-ratio: 16/9; }
+    .demo-layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .demo-line { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); pointer-events: none; }
+    .demo-tag { position: absolute; top: 8px; font-family: var(--mono); font-size: 10px; padding: 2px 7px; border-radius: 4px; background: rgba(9,13,20,0.85); border: 1px solid var(--border); pointer-events: none; }
+    .demo-controls { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+    .demo-controls input[type="range"] { flex: 1; min-width: 140px; }
+    .wbar-row { margin-bottom: 10px; }
+    .wbar-lbl { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+    .wbar-track { height: 22px; background: #0b0e14; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; display: flex; }
+    .wbar-fill { height: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8); transition: width 0.35s ease; }
+    .wbar-waste { height: 100%; background: repeating-linear-gradient(45deg, rgba(239,68,68,0.18), rgba(239,68,68,0.18) 6px, transparent 6px, transparent 12px); transition: width 0.35s ease; }
     .cards-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px; }
     .card h3 { margin: 0 0 8px; font-size: 17px; }
     .card p { margin: 0; color: var(--muted); font-size: 14px; }
     .roi-box { background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.3); border-radius: 10px; padding: 16px 20px; margin-bottom: 24px; font-size: 14px; color: #dbeafe; }
-    table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+    table { width: 100%; border-collapse: collapse; min-width: 640px; }
     th, td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; font-size: 13.5px; }
     th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; background: var(--surface-2); }
     .mono { font-family: var(--mono); }
@@ -65,7 +89,7 @@
     ul.feats li::before { content: "✓ "; color: var(--green); font-weight: 700; }
     footer { border-top: 1px solid var(--border); padding: 36px 0 56px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 14px; }
     .footer-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
-    @media (max-width: 820px) { .stats, .cards-3 { grid-template-columns: 1fr; } }
+    @media (max-width: 860px) { .stats, .cards-3, .preview-grid { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -73,6 +97,7 @@
     <nav>
       <a class="logo" href="/"><span class="dot"></span> ShardPulse</a>
       <div class="nav-links">
+        <a href="#preview">Live Preview</a>
         <a href="#benchmark">Benchmark</a>
         <a href="#compare">Compare</a>
         <a href="#pricing">Pricing</a>
@@ -85,28 +110,98 @@
     <header class="hero">
       <div class="pill">Self-Hosted Open-Core &bull; Dynamic Sharding + Visual Diff &bull; Zero External Server Deps</div>
       <h1>Cut skewed Playwright CI time &amp; replace cloud visual diff — inside your VPC.</h1>
-      <p class="sub">Dynamic duration-based CI sharding, zero-cloud visual regression approval (built-in replacement for shut-down Lost Pixel and cloud Percy/Chromatic), automated flaky-test quarantine, same-origin Trace Viewer, and a private local MCP endpoint. Flat per-instance pricing. Unlimited seats.</p>
-      <div class="cmd-box">docker run -d --name shardpulse -p 4100:4100 -v shardpulse_data:/data ghcr.io/andy27149/shardpulse:latest</div>
+      <p class="sub">Dynamic duration-based CI sharding, zero-cloud visual regression approval (built-in replacement for shut-down Lost Pixel and metered cloud tools), automated flaky-test quarantine, same-origin Trace Viewer, and a private local MCP endpoint. Flat per-instance pricing. Unlimited seats.</p>
+      <div class="cmd-wrap">
+        <div class="cmd-text" id="heroCmd">docker run -d --name shardpulse -p 4100:4100 -v shardpulse_data:/data -e SHARDPULSE_API_TOKEN=change-me ghcr.io/andy27149/shardpulse:latest</div>
+        <button class="copy-btn" id="heroCopyBtn">Copy</button>
+      </div>
       <div class="cta-row">
         <a class="btn primary" href="/docs">Try Free in 30s (Docker Quickstart)</a>
         <a class="btn" href="https://www.creem.io/product/prod_9yKr6FLLOpCaCAelHLAsH" target="_blank" rel="noopener">Buy Team License ($99/mo)</a>
         <a class="btn" href="https://github.com/andy27149/shardpulse" target="_blank" rel="noopener">View on GitHub</a>
       </div>
       <div class="stats">
-        <div class="stat"><div class="val">-46.0%</div><div class="lbl">Measured wall-clock speedup on skewed 4-worker scheduling benchmark</div></div>
-        <div class="stat"><div class="val">99.6%</div><div class="lbl">4-worker balance efficiency (vs 36.9% alphabetical static sharding)</div></div>
-        <div class="stat"><div class="val">~75 MB</div><div class="lbl">Idle/sharding server RSS (SQLite WAL, zero Java/OpenSearch stack)</div></div>
+        <div class="stat"><div class="val">-62.3%</div><div class="lbl">Measured wall-clock speedup on skewed 4-worker scheduling benchmark</div></div>
+        <div class="stat"><div class="val">99.9%</div><div class="lbl">4-worker balance efficiency (vs 36.8% alphabetical static sharding)</div></div>
+        <div class="stat"><div class="val">~77 MB</div><div class="lbl">Idle/sharding server RSS (SQLite WAL, zero Java/OpenSearch stack)</div></div>
         <div class="stat"><div class="val">0 bytes</div><div class="lbl">Customer traces, screenshots, or PII leaving your VPC</div></div>
       </div>
     </header>
 
+    <section id="preview">
+      <h2>Interactive Product Preview (Zero External Cloud)</h2>
+      <p class="lead">Try both core workflows right here, or run <code>npm run demo</code> locally for a pre-seeded interactive dashboard in 5 seconds.</p>
+      <div class="preview-grid">
+        <div class="preview-card">
+          <div class="preview-head">
+            <strong>1. Self-Hosted Visual Diff Inspector (Curtain Swipe)</strong>
+            <span id="demoVisBadge" class="preview-badge diff">DIFF · 4,812 px (0.52%)</span>
+          </div>
+          <div class="demo-stage" id="demoVisualBox">
+            <svg class="demo-layer" viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg">
+              <rect width="640" height="360" fill="#0b0e14"/>
+              <rect width="640" height="46" fill="#121722"/>
+              <rect x="24" y="15" width="110" height="16" rx="4" fill="#38bdf8"/>
+              <rect x="24" y="72" width="186" height="252" rx="10" fill="#121722" stroke="#233048"/>
+              <rect x="227" y="72" width="186" height="252" rx="10" fill="#121722" stroke="#38bdf8"/>
+              <rect x="430" y="72" width="186" height="252" rx="10" fill="#121722" stroke="#233048"/>
+              <rect x="243" y="92" width="90" height="14" rx="3" fill="#e6edf7"/>
+              <rect x="345" y="90" width="52" height="18" rx="9" fill="#22c55e"/>
+              <rect x="243" y="124" width="76" height="26" rx="4" fill="#93c5fd"/>
+              <rect x="243" y="168" width="144" height="9" rx="3" fill="#475569"/>
+              <rect x="243" y="188" width="128" height="9" rx="3" fill="#475569"/>
+              <rect x="243" y="266" width="154" height="36" rx="7" fill="#38bdf8"/>
+              <text x="276" y="289" fill="#05131f" font-family="sans-serif" font-size="13" font-weight="700">Buy Team ($99)</text>
+            </svg>
+            <svg id="demoCurrentSvg" class="demo-layer" style="clip-path:inset(0 0 0 50%);" viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg">
+              <rect width="640" height="360" fill="#0b0e14"/>
+              <rect width="640" height="46" fill="#121722"/>
+              <rect x="24" y="15" width="110" height="16" rx="4" fill="#38bdf8"/>
+              <rect x="24" y="72" width="186" height="252" rx="10" fill="#121722" stroke="#233048"/>
+              <rect x="227" y="72" width="186" height="252" rx="10" fill="#121722" stroke="#ff2e88" stroke-width="2"/>
+              <rect x="430" y="72" width="186" height="252" rx="10" fill="#121722" stroke="#233048"/>
+              <rect x="243" y="92" width="90" height="14" rx="3" fill="#e6edf7"/>
+              <rect x="345" y="90" width="52" height="18" rx="9" fill="#ef4444"/>
+              <rect x="243" y="124" width="76" height="26" rx="4" fill="#93c5fd"/>
+              <rect x="243" y="168" width="144" height="9" rx="3" fill="#475569"/>
+              <rect x="243" y="188" width="128" height="9" rx="3" fill="#475569"/>
+              <rect x="257" y="266" width="154" height="36" rx="7" fill="#f59e0b"/>
+              <text x="290" y="289" fill="#05131f" font-family="sans-serif" font-size="13" font-weight="700">Buy Team ($99)</text>
+              <rect x="343" y="88" width="56" height="22" rx="9" fill="none" stroke="#ff2e88" stroke-width="2" stroke-dasharray="4 2"/>
+              <rect x="255" y="264" width="158" height="40" rx="8" fill="none" stroke="#ff2e88" stroke-width="2" stroke-dasharray="4 2"/>
+            </svg>
+            <div id="demoSwipeLine" class="demo-line" style="left:50%;"></div>
+            <span class="demo-tag" style="left:8px;">BASELINE</span>
+            <span class="demo-tag" style="right:8px;color:var(--pink);">PR #418 DIFF</span>
+          </div>
+          <div class="demo-controls">
+            <span class="mono" style="font-size:11px;color:var(--muted);">Swipe</span>
+            <input id="demoSwipeRange" type="range" min="0" max="100" value="50" />
+            <button class="copy-btn" id="demoApproveBtn" style="border-color:rgba(34,197,94,.5);color:var(--green);">Approve Baseline</button>
+          </div>
+        </div>
+
+        <div class="preview-card">
+          <div class="preview-head">
+            <strong>2. 4-Worker CI Shard Balance</strong>
+            <div style="display:flex;gap:6px;">
+              <button class="copy-btn" id="btnModeStatic">Static (36.8%)</button>
+              <button class="copy-btn" id="btnModeLpt" style="border-color:var(--accent);color:var(--accent);">Dynamic LPT (99.9%)</button>
+            </div>
+          </div>
+          <div id="demoShardBars" style="margin-top:14px;"></div>
+          <p id="demoShardNote" class="note" style="margin-top:14px;"></p>
+        </div>
+      </div>
+    </section>
+
     <section id="features">
       <h2>One lightweight container for teams scaling past 200+ Playwright tests</h2>
-      <p class="lead">Zero external runtime npm packages in the server. Pull the multi-arch GHCR image (<code>amd64</code> &amp; <code>arm64</code>), test locally for free with up to 25 visual baselines, and keep every staging screenshot and trace behind your firewall.</p>
+      <p class="lead">Zero external server runtime npm dependencies. Pull the multi-arch GHCR image (<code>amd64</code> &amp; <code>arm64</code>), test locally for free with up to 25 visual baselines, and keep every staging screenshot and trace behind your firewall.</p>
       <div class="cards-3">
         <div class="card">
           <h3>Dynamic LPT Duration Sharding</h3>
-          <p>Learns historical spec durations via EWMA and leases slowest specs first across GitHub Actions, GitLab CI, CircleCI, Jenkins, or K8s. Automatic stale-lease recovery if a spot runner crashes mid-run.</p>
+          <p>Learns historical spec durations via EWMA and leases slowest specs first across GitHub Actions, GitLab CI, CircleCI, Jenkins, or K8s. True multi-spec <code>--batch</code> execution amortizes <code>globalSetup</code>, with automatic stale-lease recovery if a spot runner crashes.</p>
         </div>
         <div class="card">
           <h3>Self-Hosted Visual Diff Approval</h3>
@@ -122,43 +217,47 @@
     <section id="benchmark">
       <h2>Reproducible 4-Worker Scheduling Benchmark</h2>
       <p class="lead">Run <code>npm run benchmark</code> yourself in the repo. Measures <strong>32 simulated skewed spec timings (1:50 time-scaled)</strong> dispatched over real HTTP leasing against SQLite WAL:</p>
-      <table>
-        <thead>
-          <tr><th>Mode</th><th>Wall-Clock Time</th><th>Per-Worker Times (ms)</th><th>Worker Balance</th><th>Speedup</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>Static Alphabetical Split (<code>1/4..4/4</code>)</td><td class="mono">5,878 ms</td><td class="mono">[5878, 1887, 564, 340]</td><td class="mono">36.9%</td><td>Baseline</td></tr>
-          <tr><td>ShardPulse Dynamic (Cold Run #1)</td><td class="mono">3,331 ms</td><td class="mono">[3327, 3309, 3320, 3309]</td><td class="mono">99.7%</td><td class="mono" style="color:var(--green)">-43.3%</td></tr>
-          <tr><td><strong>ShardPulse Dynamic LPT (Warm Run #2)</strong></td><td class="mono"><strong>3,172 ms</strong></td><td class="mono">[3172, 3164, 3142, 3162]</td><td class="mono"><strong>99.6%</strong></td><td class="mono" style="color:var(--green)"><strong>-46.0%</strong></td></tr>
-        </tbody>
-      </table>
-      <p class="note">Methodology note: Specs execute deterministic 1:50 time-scaled delays so anyone can verify the scheduling math in ~15 seconds. Real-world savings depend on your suite's duration skew and <code>globalSetup</code> overhead (use <code>--batch</code> for suites with heavy setup).</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Mode</th><th>Wall-Clock Time</th><th>Per-Worker Times (ms)</th><th>Worker Balance</th><th>Speedup</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Static Alphabetical Split (<code>1/4..4/4</code>)</td><td class="mono">5,870 ms</td><td class="mono">[5870, 1888, 550, 330]</td><td class="mono">36.8%</td><td>Baseline</td></tr>
+            <tr><td>ShardPulse Dynamic (Cold Run #1)</td><td class="mono">2,279 ms</td><td class="mono">[2279, 2226, 2234, 2231]</td><td class="mono">98.4%</td><td class="mono" style="color:var(--green)">-61.2%</td></tr>
+            <tr><td><strong>ShardPulse Dynamic LPT (Warm Run #2)</strong></td><td class="mono"><strong>2,214 ms</strong></td><td class="mono">[2209, 2214, 2211, 2209]</td><td class="mono"><strong>99.9%</strong></td><td class="mono" style="color:var(--green)"><strong>-62.3%</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Methodology note: Specs execute deterministic 1:50 time-scaled delays so anyone can verify the scheduling math in ~12 seconds (see <code>benchmark/RESULTS.md</code>). Real-world savings depend on your suite's duration skew and <code>globalSetup</code> overhead (pass <code>--batch 2</code> or <code>--batch 3</code> for suites with heavy setup).</p>
     </section>
 
     <section id="compare">
       <h2>How ShardPulse Compares</h2>
       <p class="lead">Free OSS viewers like <code>Kinora</code> or <code>playwright-reports-server</code> are great for static reports; commercial clouds charge per seat or per screenshot. ShardPulse combines dynamic CI sharding + self-hosted visual approval in one container.</p>
-      <table>
-        <thead>
-          <tr><th>Tool</th><th>Pricing (Self-Hosted / 25 Devs)</th><th>Sharding &amp; Visual Diff</th><th>Footprint</th><th>CI Support</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><strong>ShardPulse Team</strong></td><td class="mono" style="color:var(--green)"><strong>$99/mo flat</strong> ($0 Community)</td><td>Dynamic LPT Sharding + Self-Hosted Visual Diff Approval</td><td class="mono">1 Container (~75 MB idle)</td><td>CI-Agnostic (GHA, GitLab, K8s)</td></tr>
-          <tr><td>Currents.dev</td><td>Cloud from $49/mo; Self-Hosted: Enterprise quote</td><td>Dynamic sharding + screenshot diff viewer</td><td>Cloud SaaS / Enterprise</td><td>CI-Agnostic</td></tr>
-          <tr><td>Percy / Chromatic</td><td>$0 Free (5k snaps/mo); Paid from $179–$199+/mo</td><td>Visual diff only (metered per snapshot)</td><td>Cloud SaaS only</td><td>CI-Agnostic</td></tr>
-          <tr><td>Allure TestOps</td><td class="mono">~$975/mo ($39/seat; Allure Report CLI is OSS)</td><td>Reporting &amp; test management (no sharding)</td><td>Multi-service</td><td>CI-Agnostic</td></tr>
-          <tr><td>ReportPortal</td><td>$0 OSS (Apache-2.0) / $10k+/yr Enterprise</td><td>Reporting &amp; triage (no dynamic sharding)</td><td class="mono">6 GB+ (Java/OpenSearch)</td><td>CI-Agnostic</td></tr>
-          <tr><td>TraceLoom</td><td>$0 Free / Paid from $79/mo (+ AWS EC2 costs)</td><td>BYOC AWS EC2 Spot sharding (no visual approval UI)</td><td>AWS EC2 Spot</td><td>AWS EC2 only</td></tr>
-        </tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Tool</th><th>Pricing (Self-Hosted / 25 Devs)</th><th>Sharding &amp; Visual Diff</th><th>Footprint</th><th>CI Support</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>ShardPulse Team</strong></td><td class="mono" style="color:var(--green)"><strong>$99/mo flat</strong> ($0 Community)</td><td>Dynamic LPT Sharding + Self-Hosted Visual Diff Approval</td><td class="mono">1 Container (~77 MB idle)</td><td>CI-Agnostic (GHA, GitLab, K8s)</td></tr>
+            <tr><td>Currents.dev</td><td>Cloud from $49/mo; Self-Hosted: Enterprise quote</td><td>Dynamic sharding + screenshot diff viewer</td><td>Cloud SaaS / Enterprise</td><td>CI-Agnostic</td></tr>
+            <tr><td>Percy / Chromatic</td><td>$0 Free (5k snaps/mo); Paid from $179–$199+/mo</td><td>Visual diff only (metered per snapshot)</td><td>Cloud SaaS only</td><td>CI-Agnostic</td></tr>
+            <tr><td>Allure TestOps</td><td class="mono">~$975/mo ($39/seat; Allure Report CLI is OSS)</td><td>Reporting &amp; test management (no sharding)</td><td>Multi-service</td><td>CI-Agnostic</td></tr>
+            <tr><td>ReportPortal</td><td>$0 OSS (Apache-2.0) / $10k+/yr Enterprise</td><td>Reporting &amp; triage (no dynamic sharding)</td><td class="mono">6 GB+ (Java/OpenSearch)</td><td>CI-Agnostic</td></tr>
+            <tr><td>TraceLoom</td><td>$0 Free / Paid from $79/mo (+ AWS EC2 costs)</td><td>BYOC AWS EC2 Spot sharding (no visual approval UI)</td><td>AWS EC2 Spot</td><td>AWS EC2 only</td></tr>
+          </tbody>
+        </table>
+      </div>
       <p class="note">Competitor pricing and features verified as of December 2026 and subject to vendor changes.</p>
     </section>
 
     <section id="pricing">
       <h2>Simple, Flat Per-Instance Pricing</h2>
-      <p class="lead">Unlimited team seats. Unlimited test runs on your own hardware. 14-day no-questions-asked refund guarantee.</p>
+      <p class="lead">Unlimited team seats. Unlimited test runs on your own hardware. Unconditional 14-day refund guarantee on initial purchases.</p>
       <div class="roi-box">
-        <strong>Instant ROI check:</strong> Replacing a single $199+/mo cloud visual-diff plan and trimming idle GitHub Actions matrix runners typically saves <strong>$250–$500/mo</strong> on day one—for a flat <strong>$99/mo</strong> instance license.
+        <strong>Illustrative ROI example:</strong> Replacing a $199+/mo cloud visual-diff plan plus $50–$300/mo in idle CI runner time can save <strong>$150–$400+/mo</strong> compared to a flat <strong>$99/mo</strong> Team instance license (actual savings vary by suite size and CI runner pricing).
       </div>
       <div class="cards-3">
         <div class="card price-card">
@@ -167,9 +266,9 @@
             <div class="price">$0 <span>forever</span></div>
             <ul class="feats">
               <li>Self-hosted Docker (SQLite WAL)</li>
-              <li>Same-origin embedded Trace Viewer</li>
-              <li>Visual Diff approval (up to 25 baselines)</li>
-              <li>Up to 2 projects &amp; 2 concurrent workers</li>
+              <li>Same-origin embedded Trace Viewer &amp; PR Markdown API</li>
+              <li>Visual Diff approval (up to 25 baselines / instance)</li>
+              <li>Up to 2 projects &amp; 2 concurrent workers (1 instance)</li>
             </ul>
           </div>
           <a class="btn" style="text-align:center;" href="/docs">Self-Host Free</a>
@@ -180,10 +279,10 @@
             <h3>Team Self-Hosted</h3>
             <div class="price">$99 <span>/ month</span></div>
             <ul class="feats">
-              <li>Unlimited projects, seats &amp; test runs</li>
-              <li>Unlimited workers + Dynamic LPT sharding</li>
-              <li>Self-hosted Visual Diff (up to 500 baselines)</li>
-              <li>Flaky auto-quarantine &amp; PR Markdown API</li>
+              <li>1 self-hosted instance, unlimited seats &amp; projects</li>
+              <li>Unlimited concurrent workers + Dynamic LPT sharding</li>
+              <li>Self-hosted Visual Diff (up to 500 baselines / instance)</li>
+              <li>Flaky test auto-quarantine &amp; manual quarantine</li>
               <li>Private local MCP server + offline Ed25519 key</li>
             </ul>
           </div>
@@ -205,6 +304,10 @@
           <a class="btn" style="text-align:center;" href="https://www.creem.io/product/prod_1wsUhcugZVvUm7WbjaYRcl" target="_blank" rel="noopener">Buy Business License ($249/mo)</a>
         </div>
       </div>
+      <p class="note" style="margin-top:16px;">
+        <strong>Zero-migration upgrade:</strong> Start on Community Free Core ($0 forever) and upgrade anytime by pasting your offline <code>SP1...</code> key into the dashboard with zero restart or data migration.<br/>
+        <strong>Billing disclosure:</strong> Paid plans renew monthly until canceled via your Creem customer portal. Payments and applicable VAT/sales tax are processed by our Merchant of Record, <strong>Creem (Armitage Labs O&Uuml;)</strong>. Subject to our <a href="/terms">Terms of Service</a> and <a href="/refund">14-Day Refund Policy</a> (initial purchases).
+      </p>
     </section>
 
     <footer>
@@ -222,5 +325,69 @@
       </div>
     </footer>
   </div>
+
+  <script>
+    document.getElementById('heroCopyBtn').addEventListener('click', async function () {
+      try {
+        await navigator.clipboard.writeText(document.getElementById('heroCmd').textContent);
+        this.textContent = 'Copied ✓';
+        setTimeout(() => { this.textContent = 'Copy'; }, 1500);
+      } catch { /* ignore */ }
+    });
+
+    const swipeRange = document.getElementById('demoSwipeRange');
+    const curSvg = document.getElementById('demoCurrentSvg');
+    const swipeLine = document.getElementById('demoSwipeLine');
+    swipeRange.addEventListener('input', () => {
+      const v = Number(swipeRange.value);
+      curSvg.style.clipPath = 'inset(0 0 0 ' + v + '%)';
+      swipeLine.style.left = v + '%';
+    });
+
+    const approveBtn = document.getElementById('demoApproveBtn');
+    const visBadge = document.getElementById('demoVisBadge');
+    let approved = false;
+    approveBtn.addEventListener('click', () => {
+      approved = !approved;
+      visBadge.textContent = approved ? 'APPROVED ✓ (Baseline Updated)' : 'DIFF · 4,812 px (0.52%)';
+      visBadge.className = 'preview-badge ' + (approved ? 'ok' : 'diff');
+      approveBtn.textContent = approved ? 'Reset Demo' : 'Approve Baseline';
+    });
+
+    const MODES = {
+      static: {
+        bars: [5870, 1888, 550, 330],
+        max: 5870,
+        note: 'Static alphabetical split: Workers 2–4 sit idle up to 94% of the run while Worker 1 grinds through clustered heavy specs (5,870 ms wall clock, 36.8% balance).',
+      },
+      lpt: {
+        bars: [2209, 2214, 2211, 2209],
+        max: 5870,
+        note: 'ShardPulse Dynamic LPT: Slowest specs start first across all 4 workers — finishing in 2,214 ms (99.9% balance, -62.3% wall-clock speedup on benchmark).',
+      },
+    };
+
+    function renderShardDemo(mode) {
+      const cfg = MODES[mode];
+      document.getElementById('btnModeStatic').style.borderColor = mode === 'static' ? 'var(--amber)' : 'var(--border)';
+      document.getElementById('btnModeStatic').style.color = mode === 'static' ? 'var(--amber)' : 'var(--text)';
+      document.getElementById('btnModeLpt').style.borderColor = mode === 'lpt' ? 'var(--accent)' : 'var(--border)';
+      document.getElementById('btnModeLpt').style.color = mode === 'lpt' ? 'var(--accent)' : 'var(--text)';
+      const peak = Math.max(...cfg.bars);
+      document.getElementById('demoShardBars').innerHTML = cfg.bars.map((ms, i) => {
+        const activePct = ((ms / cfg.max) * 100).toFixed(1);
+        const wastePct = (((peak - ms) / cfg.max) * 100).toFixed(1);
+        return '<div class="wbar-row">' +
+          '<div class="wbar-lbl"><span>ci-worker-' + (i + 1) + '</span><span>' + ms + ' ms' + (peak - ms > 200 ? ' (' + (peak - ms) + ' ms idle)' : '') + '</span></div>' +
+          '<div class="wbar-track"><div class="wbar-fill" style="width:' + activePct + '%"></div><div class="wbar-waste" style="width:' + wastePct + '%"></div></div>' +
+          '</div>';
+      }).join('');
+      document.getElementById('demoShardNote').textContent = cfg.note;
+    }
+
+    document.getElementById('btnModeStatic').addEventListener('click', () => renderShardDemo('static'));
+    document.getElementById('btnModeLpt').addEventListener('click', () => renderShardDemo('lpt'));
+    renderShardDemo('lpt');
+  </script>
 </body>
 </html>

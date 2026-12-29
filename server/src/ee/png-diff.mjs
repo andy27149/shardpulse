@@ -165,9 +165,9 @@ export function decodePng(buffer, {
     }
   }
 
-  const rgba = new Uint8Array(width * height * 4);
+  const rgba = colorType === 6 ? raw : new Uint8Array(width * height * 4);
   if (colorType === 6) {
-    rgba.set(raw);
+    // Reuse decoded RGBA scanline buffer directly to avoid an extra 64 MB allocation on 16MP PNGs
   } else if (colorType === 2) {
     for (let i = 0, j = 0; i < raw.length; i += 3, j += 4) {
       rgba[j] = raw[i];
@@ -244,7 +244,7 @@ export function encodePngRgba(width, height, rgba) {
     }
   }
 
-  const compressed = zlib.deflateSync(raw, { level: 6 });
+  const compressed = zlib.deflateSync(raw, { level: 1 });
   return Buffer.concat([
     PNG_SIG,
     makeChunk('IHDR', ihdr),

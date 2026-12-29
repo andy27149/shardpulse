@@ -2,7 +2,8 @@
 
 **Self-hosted Playwright dynamic sharding orchestrator, visual regression diff approval (zero-cloud replacement for shut-down Lost Pixel and metered cloud tools), flaky test auto-quarantine, embedded same-origin Trace Viewer, and private local MCP server — in one lightweight Docker container with zero external server runtime npm dependencies.**
 
-- **Website & Docs:** https://shardpulse.dstchecker.com
+- **Website & Interactive Preview:** https://shardpulse.dstchecker.com
+- **Quickstart Docs:** https://shardpulse.dstchecker.com/docs
 - **Container Image (`amd64` + `arm64`):** `ghcr.io/andy27149/shardpulse:latest`
 - **Playwright Client (MIT):** `npm install -D @shardpulse/playwright`
 
@@ -25,16 +26,31 @@ Measured over **32 simulated skewed spec timings (1:50 time-scaled)** dispatched
 
 | Mode | Wall-Clock Time | Per-Worker Times (ms) | Balance Efficiency | Speedup vs Static |
 | :--- | ---: | :--- | ---: | ---: |
-| **Static Alphabetical (`1/4..4/4`)** | **5,878 ms** | `[5878, 1887, 564, 340]` | 36.9% | Baseline |
-| **ShardPulse Dynamic (Cold Run #1)** | **3,331 ms** | `[3327, 3309, 3320, 3309]` | 99.7% | **-43.3%** |
-| **ShardPulse Dynamic LPT (Warm Run #2)** | **3,172 ms** | `[3172, 3164, 3142, 3162]` | **99.6%** | **-46.0%** |
+| **Static Alphabetical (`1/4..4/4`)** | **5,870 ms** | `[5870, 1888, 550, 330]` | 36.8% | Baseline |
+| **ShardPulse Dynamic (Cold Run #1)** | **2,279 ms** | `[2279, 2226, 2234, 2231]` | 98.4% | **-61.2%** |
+| **ShardPulse Dynamic LPT (Warm Run #2)** | **2,214 ms** | `[2209, 2214, 2211, 2209]` | **99.9%** | **-62.3%** |
 
-*Measured idle/sharding server RSS during benchmark: **~75 MB**.*  
-*(Note: Specs use deterministic 1:50 time-scaled delays so anyone can verify the scheduling math in ~15 seconds. For real suites with heavy `globalSetup`, pass `--batch 2` or `--batch 3` to `shardpulse-run` to amortize browser/setup startup.)*
+*Measured idle/sharding server RSS during benchmark: **~77 MB**.*  
+*(Note: Specs use deterministic 1:50 time-scaled delays so anyone can verify the scheduling math in ~12 seconds. Real-world savings depend on suite duration skew and `globalSetup` overhead; pass `--batch 2` or `--batch 3` to `shardpulse-run` to execute multiple leased specs per Playwright process.)*
 
 ---
 
-## 30-Second Self-Hosted Quickstart
+## 5-Second Local Interactive Demo
+
+See a pre-seeded 4-worker Dynamic LPT shard timeline, flaky quarantine board, and live Curtain-Swipe PNG visual diffs immediately (zero `npm install` needed on Node >= 22.13):
+
+```bash
+npm run demo
+# Opens seeded dashboard at http://127.0.0.1:4100
+```
+
+Or run the full test suite and scheduling benchmark:
+
+```bash
+npm test && npm run benchmark
+```
+
+## 30-Second Production Docker Quickstart
 
 ```bash
 docker run -d --name shardpulse \
@@ -45,13 +61,7 @@ docker run -d --name shardpulse \
 # Dashboard, Visual Diff UI & same-origin Trace Viewer: http://localhost:4100
 ```
 
-Or run locally from source with Node >= 22.13 (zero `npm install` needed for the server!):
-
-```bash
-npm start
-npm test
-npm run benchmark
-```
+*(Container runs as non-root UID/GID `1001:1001`; if using a host bind mount instead of a named volume, run `chown -R 1001:1001 ./your-data-dir`.)*
 
 ### Wire Into Playwright (`playwright.config.ts`)
 
@@ -63,6 +73,12 @@ reporter: [
     apiToken: process.env.SHARDPULSE_API_TOKEN,
   }],
 ],
+```
+
+Run standalone without sharding:
+
+```bash
+SHARDPULSE_URL=http://localhost:4100 SHARDPULSE_API_TOKEN=change-me-in-production npx playwright test
 ```
 
 ### Replace Static Sharding in GitHub Actions / GitLab CI / CircleCI
@@ -88,14 +104,14 @@ Or attach PNGs via Playwright's native `testInfo.attach('visual:checkout-summary
 
 ## Open-Core Licensing (Flat Per Instance — Unlimited Seats & Test Runs)
 
-- **MIT License ([`LICENSE`](LICENSE)):** `@shardpulse/playwright` client, server core (`server/src/*.mjs`), `billing/`, `web/`, and `benchmark/`.
-- **ShardPulse EE Commercial License ([`server/src/ee/LICENSE`](server/src/ee/LICENSE)):** Commercial modules under `server/src/ee/`.
+- **MIT License ([`LICENSE`](LICENSE)):** `@shardpulse/playwright` client, server core (`server/src/*.mjs`), `billing/`, `scripts/`, `web/`, and `benchmark/`.
+- **ShardPulse EE Commercial License ([`server/src/ee/LICENSE`](server/src/ee/LICENSE)):** Commercial modules under `server/src/ee/` (free for personal, evaluation, and internal commercial use within Community limits; requires Team or Business key beyond limits).
 - **Third-Party Notices:** See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) (includes Apache-2.0 attribution for Playwright Trace Viewer bundled in the Docker image).
 
 | Tier | Price | Included Features |
 | :--- | :--- | :--- |
-| **Community (Free Core)** | **\$0 Forever** | Self-hosted Docker, SQLite WAL, embedded same-origin Trace Viewer, **Visual Diff approval (up to 25 baselines)**, up to 2 projects & 2 concurrent workers |
-| **Team** | **\$99/mo** | Unlimited projects, seats & concurrent workers, **Dynamic LPT Duration Sharding**, **Flaky Auto-Quarantine**, **Self-Hosted Visual Diff (up to 500 baselines)**, PR Markdown API, **Private Local MCP Server**, offline Ed25519 license |
+| **Community (Free Core)** | **\$0 Forever** | 1 self-hosted instance, SQLite WAL, embedded same-origin Trace Viewer, PR Markdown API, **Visual Diff approval (up to 25 baselines / instance)**, up to 2 projects & 2 concurrent workers |
+| **Team** | **\$99/mo** | 1 self-hosted instance, unlimited projects, seats & concurrent workers, **Dynamic LPT Duration Sharding**, **Flaky Auto-Quarantine**, **Self-Hosted Visual Diff (up to 500 baselines / instance)**, **Private Local MCP Server**, offline Ed25519 license |
 | **Business** | **\$249/mo** | Everything in Team + **Unlimited Visual Baselines**, **up to 5 self-hosted instances**, air-gapped offline Ed25519 license, priority 24h email SLA |
 
 ---

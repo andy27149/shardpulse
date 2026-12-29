@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -5,10 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createShardPulseApp } from '../src/app.mjs';
-import { DEFAULT_LICENSE_PUBLIC_KEY_PEM } from '../src/license.mjs';
+import { DEFAULT_LICENSE_PUBLIC_KEY_PEM, verifyLicense, generateLicenseKeyPair, signLicense, TIERS } from '../src/license.mjs';
 import { decodePng, encodePngRgba } from '../src/ee/png-diff.mjs';
 import { pruneExpiredData } from '../src/storage.mjs';
-import { runDynamicWorker } from '../../packages/playwright-client/src/runner.mjs';
+import { runDynamicWorker, toPlaywrightSpecFilter } from '../../packages/playwright-client/src/runner.mjs';
 import ShardPulseReporter from '../../packages/playwright-client/src/reporter.mjs';
 
 test('Security hardening: baked production public key, PNG bomb/OOM guard, XSS/CSRF/artifact sandbox, cookie auth & retention pruning', async () => {
@@ -29,7 +30,10 @@ test('Security hardening: baked production public key, PNG bomb/OOM guard, XSS/C
 
     // 2. /api/v1/health returns minimal ok with zero PII; /api/v1/status requires auth
     const health = await (await fetch(`${base}/api/v1/health`)).json();
-    assert.deepEqual(health, { status: 'ok', version: '0.3.0' });
+    assert.deepEqual(health, { status: 'ok', version: '0.4.0' });
+
+    // Null JSON license payload must NOT throw TypeError
+    assert.equal(verifyLicense('SP1.bnVsbA.AAAA', DEFAULT_LICENSE_PUBLIC_KEY_PEM).reason, 'unknown_tier');
 
     const unauthStatus = await fetch(`${base}/api/v1/status`);
     assert.equal(unauthStatus.status, 401);
@@ -94,7 +98,7 @@ test('Security hardening: baked production public key, PNG bomb/OOM guard, XSS/C
     assert.equal(dlHtml.headers.get('x-content-type-options'), 'nosniff');
     assert.match(dlHtml.headers.get('content-security-policy') || '', /sandbox/);
 
-    // 8. Community worker cap (max 2 concurrent workers) enforced cleanly
+    // 8. Community worker & active-lease cap (max 2) cannot be bypassed by 3rd worker OR shared workerId
     const w1 = await fetch(`${base}/api/v1/runs/${runId}/lease`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
@@ -113,6 +117,13 @@ test('Security hardening: baked production public key, PNG bomb/OOM guard, XSS/C
       body: JSON.stringify({ workerId: 'w3' }),
     });
     assert.equal(w3.status, 403);
+    // Sharing 'w1' while 2 specs are already actively leased is also blocked (403)
+    const w1Dup = await fetch(`${base}/api/v1/runs/${runId}/lease`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ workerId: 'w1' }),
+    });
+    assert.equal(w1Dup.status, 403);
 
     // 9. PNG dimension OOM & decompression bomb rejected cleanly with HTTP 400
     const hugeHeader = Buffer.alloc(13);
@@ -190,27 +201,34 @@ test('Playwright client fixes: retry deduplication, standalone auto-register, an
   const base = `http://127.0.0.1:${server.address().port}`;
 
   try {
-    // 1. Standalone reporter (no SHARDPULSE_RUN_ID) auto-registers run AND deduplicates retries!
+    // 1. Standalone reporter with NON-AWAITED onBegin() (real Playwright behavior) + retry dedup + test.fail()!
     const prevRunId = process.env.SHARDPULSE_RUN_ID;
+    const prevBuildId = process.env.SHARDPULSE_BUILD_ID;
     delete process.env.SHARDPULSE_RUN_ID;
+    delete process.env.SHARDPULSE_BUILD_ID;
     const reporter = new ShardPulseReporter({ serverUrl: base });
-    await reporter.onBegin();
-    assert.ok(reporter.runId.startsWith('run_'));
+    assert.ok(process.env.SHARDPULSE_BUILD_ID, 'Constructor must synchronously pin SHARDPULSE_BUILD_ID for forked workers');
+    reporter.onBegin(); // intentionally NOT awaited, matching Playwright's real synchronous hook!
 
     const fakeTest = { id: 'test-flaky-1', location: { file: path.join(process.cwd(), 'flaky.spec.ts') }, titlePath: () => ['flaky', 'recovers on retry'] };
-    // Attempt 0 fails; Attempt 1 passes on retry -> MUST upload ONCE as 'flaky' (0 hard failures!)
+    const expectedFailTest = { id: 'test-xfail-1', expectedStatus: 'failed', location: { file: path.join(process.cwd(), 'flaky.spec.ts') }, titlePath: () => ['flaky', 'expected failure'] };
     reporter.onTestEnd(fakeTest, { status: 'failed', retry: 0, duration: 200, errors: [{ message: 'transient timeout' }] });
     reporter.onTestEnd(fakeTest, { status: 'passed', retry: 1, duration: 150 });
+    reporter.onTestEnd(expectedFailTest, { status: 'failed', retry: 0, duration: 80 });
     await reporter.onEnd();
 
+    assert.ok(reporter.runId.startsWith('run_'));
     const detail = await (await fetch(`${base}/api/v1/runs/${reporter.runId}`)).json();
-    assert.equal(detail.run.failed_tests, 0, 'Flaky test passing on retry must NOT count as a hard failure');
+    assert.equal(detail.run.failed_tests, 0, 'Flaky retry pass & expected test.fail() must NOT count as hard failures');
     assert.equal(detail.run.flaky_tests, 1);
+    assert.equal(detail.run.passed_tests, 1);
 
     if (prevRunId !== undefined) process.env.SHARDPULSE_RUN_ID = prevRunId;
     else delete process.env.SHARDPULSE_RUN_ID;
+    if (prevBuildId !== undefined) process.env.SHARDPULSE_BUILD_ID = prevBuildId;
+    else delete process.env.SHARDPULSE_BUILD_ID;
 
-    // 2. False-green protection: Playwright exits 1 with 0 uploaded results (e.g., syntax crash) -> runner MUST exit 1!
+    // 2. False-green protection: Playwright exits 1 with 0 uploaded results -> runner MUST exit 1!
     const crashOutcome = await runDynamicWorker({
       serverUrl: base,
       ciBuildId: 'crash-check-1',
@@ -219,6 +237,44 @@ test('Playwright client fixes: retry deduplication, standalone auto-register, an
       executeSpec: async () => ({ exitCode: 1, durationMs: 50 }),
     });
     assert.equal(crashOutcome.exitCode, 1, 'Playwright crash with 0 recorded results must NEVER exit 0');
+
+    // 3. Path-boundary spec filter prevents suffix collisions
+    const filter = new RegExp(toPlaywrightSpecFilter('tests/login.spec.ts'), 'i');
+    assert.equal(filter.test('/repo/tests/login.spec.ts'), true);
+    assert.equal(filter.test('/repo/old-tests/login.spec.ts'), false);
+
+    // 4. True multi-spec executeBatch runs 2 specs in 1 invocation under Team license
+    const kp = generateLicenseKeyPair();
+    const teamKey = signLicense({ tier: TIERS.TEAM, org: 'BatchCo', expiresAt: new Date(Date.now() + 86_400_000).toISOString() }, kp.privateKeyPem);
+    const app2 = createShardPulseApp({
+      dbPath: path.join(tmpDir, 'batch.sqlite'),
+      artifactsDir: path.join(tmpDir, 'batch-art'),
+      licensePublicKeyPem: kp.publicKeyPem,
+      licenseKey: teamKey,
+    });
+    await new Promise((r) => app2.server.listen(0, '127.0.0.1', r));
+    const base2 = `http://127.0.0.1:${app2.server.address().port}`;
+    try {
+      const batches = [];
+      const batchRes = await runDynamicWorker({
+        serverUrl: base2,
+        ciBuildId: 'batch-build-1',
+        workerId: 'w-batch',
+        specs: ['a.spec.ts', 'b.spec.ts', 'c.spec.ts'],
+        batchSize: 2,
+        executeBatch: async ({ specFiles }) => {
+          batches.push(specFiles);
+          return { exitCode: 0, durationMs: 200 };
+        },
+      });
+      assert.equal(batchRes.exitCode, 0);
+      assert.equal(batches.length, 2, '3 specs with batchSize=2 must invoke Playwright twice ([2, 1]), not 3 times');
+      assert.equal(batches[0].length, 2);
+      assert.equal(batches[1].length, 1);
+    } finally {
+      await new Promise((r) => app2.server.close(r));
+      app2.db.close();
+    }
   } finally {
     await new Promise((resolve) => server.close(resolve));
     db.close();

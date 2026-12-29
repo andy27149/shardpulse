@@ -5,18 +5,19 @@ Copyright (c) 2026 Ruixin Yang (ShardPulse). All rights reserved.
 This license governs all files located within the `server/src/ee/` directory
 (each marked with `SPDX-License-Identifier: LicenseRef-ShardPulse-Commercial`).
 
-1. Evaluation & Community Tier Allowance
-   You may compile, run, and evaluate the software in `server/src/ee/` solely
-   within the enforced Community tier limits built into the unmodified
-   ShardPulse server (up to 2 projects, 2 concurrent sharding workers, and 25
-   visual baselines) for non-commercial or internal evaluation purposes.
+1. Free Community Tier Grant (Including Internal Commercial Use)
+   You may freely compile, deploy, and use the software in `server/src/ee/`
+   for personal, evaluation, or internal commercial production use within the
+   unmodified Community tier limits built into ShardPulse (up to 2 projects,
+   2 concurrent sharding workers per run, 25 visual baselines per instance,
+   and 1 instance).
 
-2. Commercial License Requirement
+2. Paid Commercial License Requirement
    Production use beyond Community limits—including Dynamic LPT Duration
    Sharding across >2 concurrent workers, Flaky Test Auto-Quarantine, Local
-   Private MCP Server integration, and >25 Visual Regression Baselines—requires
-   a valid, unexpired ShardPulse Team or Business license key issued by
-   ShardPulse.
+   Private MCP Server integration, >25 Visual Regression Baselines per
+   instance, or multi-instance deployments—requires a valid, unexpired
+   ShardPulse Team or Business license key issued by ShardPulse.
 
 3. Restrictions
    You may NOT:

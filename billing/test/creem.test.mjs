@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -96,8 +97,31 @@ test('Creem.io webhook verifies HMAC-SHA256, rejects unmapped product_id, hides 
     assert.equal(dupJson.duplicate, true);
     assert.equal(deliveredEmails.length, 1);
 
-    // 5. Subscription renewal (subscription.paid) issues renewed key with 14-day grace buffer
-    const renewEnd = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    // 5. Subscription renewal (subscription.paid) for a LATER period issues renewed key with 14-day grace buffer
+    // First, verify initial subscription.paid arriving right after checkout.completed is deduplicated!
+    const initPaidPayload = JSON.stringify({
+      id: 'evt_init_paid_001',
+      eventType: 'subscription.paid',
+      object: {
+        id: 'sub_1001',
+        subscription_id: 'sub_1001',
+        product_id: 'prod_team_99',
+        customer: { email: 'devops@startup.io', name: 'Startup IO', country: 'US' },
+      },
+    });
+    const initPaidRes = await fetch(`${base}/webhooks/creem`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'creem-signature': signCreemPayload(initPaidPayload, secret) },
+      body: initPaidPayload,
+    });
+    assert.equal(initPaidRes.status, 200);
+    assert.equal((await initPaidRes.json()).duplicate, true);
+    assert.equal(deliveredEmails.length, 1);
+
+    // Backdate initial license so a true next-month renewal is accepted
+    db.prepare('UPDATE issued_licenses SET issued_at = ? WHERE subscription_id = ?')
+      .run(new Date(Date.now() - 25 * 86_400_000).toISOString(), 'sub_1001');
+    const renewEnd = new Date(Date.now() + 60 * 86_400_000).toISOString();
     const renewPayload = JSON.stringify({
       id: 'evt_renew_001',
       eventType: 'subscription.paid',

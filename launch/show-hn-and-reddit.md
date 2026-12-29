@@ -1,64 +1,75 @@
 # Ready-to-Post English Launch Kit (Show HN & r/Playwright)
 
-> Every benchmark number below was measured live via `npm run benchmark` on Node v26.13.1 (see `benchmark/RESULTS.md`). Do not exaggerate—engineers verify claims immediately.
+> Every benchmark number below was measured live via `npm run benchmark` (see `benchmark/RESULTS.md`: 32 simulated 1:50 time-scaled skewed specs dispatched over real HTTP leasing + SQLite WAL). Do not exaggerate—engineers verify claims immediately.
 
 ---
 
 ## 1. Show HN Post
 
 **Title:**
-`Show HN: ShardPulse – Self-hosted Playwright dynamic sharding, visual diff approval & trace viewer (75MB RAM, zero deps)`
+`Show HN: ShardPulse – Self-hosted Playwright dynamic sharding, visual diff approval & trace viewer (~77MB idle RAM, zero server deps)`
 
 **Body:**
 Hi HN,
 
 I've been managing software engineering teams for 20 years, and one recurring CI headache kept biting us on Playwright suites past ~200 E2E tests:
 
-1. Playwright's built-in `--shard=1/4` splits specs statically by count/alphabetical order. When heavy billing/checkout folders cluster in one shard, 3 CI runners finish early and idle while 1 shard runs 3x longer.
+1. Playwright's built-in `--shard=1/4` splits specs statically by count/alphabetical order. When heavy billing/checkout folders cluster in one shard, other CI runners finish early and idle while 1 shard runs 3x longer.
 2. Flaky E2E tests block PR merges daily, and downloading 500MB `trace.zip` CI artifacts just to debug one failure is painful.
-3. Our traces contain staging DOM snapshots and network payloads, so uploading them to a third-party cloud SaaS wasn't an option—yet existing self-hosted options either lock on-prem behind custom Enterprise quotes (Currents.dev) or require 6GB+ RAM Java/OpenSearch stacks (ReportPortal).
+3. Our traces and staging screenshots contain sensitive DOM snapshots and API payloads, so uploading them to third-party cloud SaaS wasn't an option—yet self-hosted enterprise options sit behind custom quotes, legacy OSS servers need 6GB+ Java/OpenSearch stacks, and Lost Pixel shut down in April 2026 as its team joined Figma.
 
-So I built **ShardPulse** — an open-core, single-container self-hosted Playwright orchestrator with **zero external server npm dependencies** (built on Node's native `node:sqlite` WAL + `node:crypto` Ed25519 + pre-bundled same-origin Playwright Trace Viewer).
+So I built **ShardPulse** — an open-core, single-container self-hosted Playwright orchestrator with **zero external server runtime npm dependencies** (built on Node's native `node:sqlite` WAL + `node:crypto` Ed25519 + pure-Node perceptual YIQ PNG diffing + pre-bundled same-origin Playwright Trace Viewer).
 
 **What it does:**
-- **Dynamic Duration-Based Sharding (LPT):** Tracks EWMA historical spec durations and leases the slowest specs first across any CI matrix (GitHub Actions, GitLab CI, CircleCI, K8s). Includes worker heartbeats + automatic stale lease recovery if a spot runner dies mid-run.
-- **Self-Hosted Visual Regression Approval (Zero-Cloud Lost Pixel / Percy Replacement):** Pure-Node perceptual YIQ PNG diff engine (zero external deps) with Side-by-Side, Curtain Swipe, Onion Skin, and 1-click baseline promotion. Following Lost Pixel's April 2026 shutdown (team joined Figma, repo archived), teams can evaluate up to 25 baselines free and keep all visual baselines 100% inside their VPC without metered cloud plans.
-- **Automated Flaky Quarantine:** Tracks flake rates across a rolling window, auto-quarantines chronic flakes so they don't block PR merges, and generates PR markdown reports.
-- **Same-Origin Trace Viewer + Local MCP Endpoint:** Open `trace.zip` inline with zero CORS issues, or point Claude Code / Cursor at `http://internal-host:4100/mcp` to inspect failing runs and visual diffs inside your own VPC.
+- **Dynamic Duration-Based Sharding (LPT):** Tracks EWMA historical spec durations and leases the slowest specs first across any CI matrix (GitHub Actions, GitLab CI, CircleCI, K8s). Supports true multi-spec `--batch` invocations to amortize `globalSetup`, plus worker heartbeats + stale lease recovery if a spot runner dies mid-run.
+- **Self-Hosted Visual Regression Approval:** Pure-Node perceptual YIQ PNG diff engine with Side-by-Side, Curtain Swipe, Onion Skin, and 1-click baseline approval—zero screenshots leaving your VPC.
+- **Automated Flaky Quarantine + Same-Origin Trace Viewer + Local MCP:** Auto-quarantines chronic flakes, opens `trace.zip` inline same-origin, and exposes a private `/mcp` endpoint for Claude Code / Cursor.
+
+**Open-core licensing (transparent upfront):**
+- **Community ($0 forever, including internal commercial use):** MIT server core + MIT `@shardpulse/playwright` client, same-origin Trace Viewer, up to 2 projects, 2 concurrent sharding workers, and 25 visual baselines per instance.
+- **Team ($99/mo flat per instance) / Business ($249/mo up to 5 instances):** Commercial `server/src/ee/` license unlocking unlimited concurrent workers + LPT sharding, flaky auto-quarantine, local MCP, and 500 / unlimited visual baselines via offline Ed25519 keys.
 
 **Reproducible 4-worker scheduling benchmark (`npm run benchmark`, 32 simulated 1:50 time-scaled skewed specs over live HTTP leasing + SQLite WAL):**
-- Static Alphabetical (`1/4..4/4`): **5,878 ms** (worker times `[5878, 1887, 564, 340]`, **36.9%** balance efficiency)
-- ShardPulse Dynamic Cold Run: **3,331 ms** (**99.7%** balance, **-43.3%** wall-clock time)
-- ShardPulse Dynamic LPT Warm Run: **3,172 ms** (**99.6%** balance, **-46.0%** wall-clock time)
-- Idle/sharding server RSS during the run: **~75 MB** (note: real-world Playwright savings depend on duration skew and `globalSetup` overhead; use `--batch` for suites with heavy setup)
+- Static Alphabetical (`1/4..4/4`): **5,870 ms** (worker times `[5870, 1888, 550, 330]`, **36.8%** balance efficiency)
+- ShardPulse Dynamic Cold Run: **2,279 ms** (**98.4%** balance, **-61.2%** wall-clock time)
+- ShardPulse Dynamic LPT Warm Run: **2,214 ms** (**99.9%** balance, **-62.3%** wall-clock time)
+- Measured idle/sharding server RSS during the run: **~77 MB** *(real-world savings depend on suite duration skew and `globalSetup` cost; pass `--batch` for suites with heavy setup)*.
 
-Repo & 30-second `docker compose up`: https://github.com/andy27149/shardpulse
-Docs & live benchmark breakdown: https://shardpulse.dstchecker.com
+Try the 5-second seeded demo locally (`npm run demo`) or pull the `amd64`/`arm64` container:
+- GitHub: https://github.com/andy27149/shardpulse
+- Interactive Preview & Docs: https://shardpulse.dstchecker.com
 
-Would love brutal feedback from anyone running large Playwright suites in CI—especially on sharding edge cases (test-level vs file-level splitting, Postgres vs SQLite at scale, or GitLab/Buildkite quirks).
+Would love brutal feedback from anyone running large Playwright suites in CI—especially on sharding edge cases (test-level vs file-level splitting, `globalSetup` batching, or GitLab/Buildkite quirks).
+
+*(Independent third-party project; Playwright is a trademark of Microsoft Corporation.)*
 
 ---
 
 ## 2. r/Playwright Post
 
 **Title:**
-`Built a lightweight self-hosted Playwright dynamic sharding + flaky quarantine + trace server (75MB RAM, cuts skewed 4-worker CI time by 46%)`
+`Built a lightweight self-hosted Playwright dynamic sharding + visual diff approval + trace server (~77MB idle RAM, open-core)`
 
 **Body:**
-Sharing a tool I built after getting tired of static `--shard=x/4` imbalance and downloading giant `trace.zip` artifacts from GitHub Actions.
+Sharing a tool I built after getting tired of static `--shard=x/4` imbalance, downloading giant `trace.zip` CI artifacts, and losing Lost Pixel in April 2026 for self-hosted visual regression approval.
 
-Existing open-source self-hosted dashboards (like `playwright-reports-server`, `Kinora`, `Piwi`) are great for viewing reports, and commercial cloud tools (`Currents.dev`) do great dynamic orchestration—but I couldn't find a lightweight, self-hosted, CI-agnostic server that actually does **dynamic duration-based sharding + flaky auto-quarantine + same-origin trace viewing** without running a 6GB RAM stack or paying enterprise quotes.
+Free open-source viewers (like `Kinora` or `playwright-reports-server`) are great for viewing static reports, and cloud tools (`Currents.dev`, `Percy`, `Chromatic`) are solid if you're fine uploading staging data to external clouds—but I wanted one lightweight self-hosted container that handles **dynamic duration-based sharding + visual diff approval + flaky quarantine + same-origin traces** inside our own VPC.
 
 **Key design choices:**
-- Runs on **75 MB RAM** via `docker compose up` with **zero third-party server npm packages** (native SQLite WAL).
-- **Dynamic LPT queue:** Workers join the same CI build ID and lease specs slowest-first based on historical EWMA timings, with heartbeat + stale lease recovery if a runner crashes.
-- **Zero-download Trace Viewer:** Bundles `playwright-core/lib/vite/traceViewer` on the same origin as uploaded `trace.zip` files (zero CORS headaches).
-- **Auto-quarantine:** Flags flaky tests over a rolling window so a known flaky test reports as quarantined instead of failing the whole PR.
-- **Optional local MCP endpoint** so Claude Code / Cursor can inspect failures from your internal Docker instance.
+- Runs on **~77 MB idle/sharding RAM** via a single `amd64`/`arm64` Docker container with **zero third-party server runtime npm dependencies** (Node 24 native SQLite WAL).
+- **Dynamic LPT queue + true `--batch` support:** Workers lease slowest specs first based on EWMA timings, pass batched specs to one Playwright invocation (amortizing `globalSetup`), and reclaim stale leases if a spot runner dies.
+- **Self-hosted Visual Diff Approval:** Pure-Node YIQ perceptual PNG diffing with Side-by-Side, Curtain Swipe, Onion Skin, and 1-click baseline promotion.
+- **Zero-download Trace Viewer + optional local MCP endpoint** for Claude Code / Cursor.
 
-In the repo's reproducible 4-worker benchmark (`npm run benchmark`) on a skewed 32-spec suite, static `--shard=1/4..4/4` had **36.9%** worker balance (5,878 ms) vs **99.6%** balance (3,172 ms, **-46.0%**) with ShardPulse LPT.
+**Open-core note (full transparency):**
+The Playwright client (`@shardpulse/playwright`) and server core are MIT, with a free forever Community tier (2 projects, 2 concurrent workers, 25 visual baselines, same-origin Trace Viewer). Commercial modules in `server/src/ee/` (unlimited workers + LPT, auto-quarantine, local MCP, 500+ visual baselines) are $99/mo flat per instance via offline Ed25519 keys.
 
-GitHub: https://github.com/andy27149/shardpulse
-Docs: https://shardpulse.dstchecker.com
+In the repo's reproducible 4-worker scheduling benchmark (`npm run benchmark`, 32 simulated 1:50 time-scaled skewed specs over real HTTP leasing + SQLite WAL), static alphabetical sharding had **36.8%** worker balance (5,870 ms) vs **99.9%** balance (2,214 ms, **-62.3%**) with ShardPulse LPT. Real-world speedup varies by suite skew and `globalSetup` overhead.
+
+You can run `npm run demo` for a 5-second seeded local tour with live visual diffs and shard timelines:
+- GitHub: https://github.com/andy27149/shardpulse
+- Interactive Preview & Docs: https://shardpulse.dstchecker.com
 
 Happy to answer any architecture questions or hear what CI bottlenecks are hurting your Playwright setup most!
+
+*(Independent third-party project; Playwright is a trademark of Microsoft Corporation.)*

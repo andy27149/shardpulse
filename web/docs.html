@@ -7,33 +7,60 @@
   <meta name="description" content="30-second self-hosted quickstart for ShardPulse: Docker run, Playwright reporter, dynamic CI sharding, self-hosted visual diff approval, and private local MCP." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0e14'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%2338bdf8'/%3E%3C/svg%3E" />
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0b0e14; color: #e6edf7; max-width: 860px; margin: 0 auto; padding: 36px 20px 80px; line-height: 1.65; }
-    a { color: #38bdf8; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0b0e14; color: #e6edf7; max-width: 880px; margin: 0 auto; padding: 24px 20px 80px; line-height: 1.65; }
+    a { color: #38bdf8; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    nav { display: flex; justify-content: space-between; align-items: center; padding-bottom: 16px; margin-bottom: 28px; border-bottom: 1px solid #243047; flex-wrap: wrap; gap: 12px; }
+    .nav-links { display: flex; gap: 16px; font-size: 14px; flex-wrap: wrap; }
     h1, h2, h3 { color: #f8fafc; }
-    pre { background: #121722; border: 1px solid #243047; border-radius: 8px; padding: 16px; overflow-x: auto; font-size: 13px; color: #cbd5e1; }
+    .code-wrap { position: relative; margin: 12px 0; }
+    pre { background: #121722; border: 1px solid #243047; border-radius: 8px; padding: 16px 76px 16px 16px; overflow-x: auto; font-size: 13px; color: #cbd5e1; margin: 0; }
+    .copy-pre { position: absolute; top: 10px; right: 10px; background: #182030; color: #e6edf7; border: 1px solid #243047; border-radius: 6px; padding: 4px 10px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .copy-pre:hover { border-color: #38bdf8; }
     code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .callout { background: #121722; border-left: 3px solid #38bdf8; padding: 12px 16px; border-radius: 6px; margin: 16px 0; }
+    .toc { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; padding: 12px 14px; background: #121722; border: 1px solid #243047; border-radius: 8px; margin-bottom: 24px; }
+    footer { margin-top: 48px; padding-top: 24px; border-top: 1px solid #243047; color: #8b9bb4; font-size: 12.5px; display: flex; flex-direction: column; gap: 10px; }
   </style>
 </head>
 <body>
-  <p><a href="/">&larr; Back to ShardPulse</a></p>
-  <h1>30-Second Self-Hosted Quickstart</h1>
+  <nav>
+    <a href="/" style="font-weight:800;font-size:17px;color:#f8fafc;">ShardPulse</a>
+    <div class="nav-links">
+      <a href="/#preview">Live Preview</a>
+      <a href="/#benchmark">Benchmark</a>
+      <a href="/#pricing">Pricing</a>
+      <a href="https://github.com/andy27149/shardpulse" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </nav>
 
-  <h2>1. Start ShardPulse in Your Own VPC (Docker)</h2>
-  <pre><code>docker run -d --name shardpulse \
+  <h1>30-Second Self-Hosted Quickstart</h1>
+  <div class="toc">
+    <a href="#step-1">1. Docker Server</a>
+    <a href="#step-2">2. Playwright Reporter</a>
+    <a href="#step-3">3. Dynamic Sharding</a>
+    <a href="#step-4">4. Visual Diffs</a>
+    <a href="#step-5">5. PR Summary API</a>
+    <a href="#step-6">6. Private MCP</a>
+    <a href="#step-7">7. Offline Licensing</a>
+  </div>
+
+  <h2 id="step-1">1. Start ShardPulse in Your Own VPC (Docker)</h2>
+  <div class="code-wrap"><pre><code>docker run -d --name shardpulse \
   -p 4100:4100 \
   -v shardpulse_data:/data \
   -e SHARDPULSE_API_TOKEN=change-me-in-production \
   ghcr.io/andy27149/shardpulse:latest
-# Dashboard, Visual Diff UI &amp; same-origin Trace Viewer live at http://localhost:4100</code></pre>
+# Dashboard, Visual Diff UI &amp; same-origin Trace Viewer live at http://localhost:4100</code></pre><button class="copy-pre">Copy</button></div>
   <div class="callout">
-    <strong>Zero external runtime dependencies:</strong> Built on Node 24 native SQLite (WAL) + Ed25519 crypto (~75 MB idle RSS). Community Core includes up to 2 projects, 2 concurrent workers, and 25 visual baselines free forever—no license required to evaluate.
-    <br /><strong>HTTPS note:</strong> Playwright's embedded Trace Viewer requires a browser Service Worker, so serve ShardPulse behind HTTPS (or on <code>localhost</code>) for remote Trace Viewer access.
+    <strong>Zero external server runtime dependencies:</strong> Built on Node 24 native SQLite (WAL) + Ed25519 crypto (~77 MB idle/sharding RSS). Community Core includes up to 2 projects, 2 concurrent workers, and 25 visual baselines free forever—no license required to evaluate.
+    <br /><strong>Localhost evaluation tip:</strong> Omit <code>-e SHARDPULSE_API_TOKEN=...</code> for zero-auth localhost testing, or keep it enabled for VPC/CI security (the dashboard automatically prompts for your token and sets an HttpOnly session cookie).
+    <br /><strong>Bind mounts &amp; HTTPS:</strong> Container runs as non-root UID/GID <code>1001:1001</code> (if using a host bind mount instead of a named volume, run <code>chown -R 1001:1001 ./your-data-dir</code>). Serve behind HTTPS (or on <code>localhost</code>) for Playwright's Service Worker Trace Viewer.
   </div>
 
-  <h2>2. Install &amp; Wire the Playwright Reporter</h2>
-  <pre><code>npm install -D @shardpulse/playwright</code></pre>
-  <pre><code>// playwright.config.ts
+  <h2 id="step-2">2. Install &amp; Wire the Playwright Reporter</h2>
+  <div class="code-wrap"><pre><code>npm install -D @shardpulse/playwright</code></pre><button class="copy-pre">Copy</button></div>
+  <div class="code-wrap"><pre><code>// playwright.config.ts
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
@@ -46,58 +73,90 @@ export default defineConfig({
       apiToken: process.env.SHARDPULSE_API_TOKEN,
     }],
   ],
-});</code></pre>
-  <p>The reporter automatically registers a CI run on startup, so standard <code>npx playwright test</code> works out of the box even without dynamic sharding.</p>
+});</code></pre><button class="copy-pre">Copy</button></div>
+  <p>Run standalone right away (the reporter automatically creates a run and shares its build ID with forked Playwright workers):</p>
+  <div class="code-wrap"><pre><code>SHARDPULSE_URL=http://localhost:4100 SHARDPULSE_API_TOKEN=change-me-in-production npx playwright test</code></pre><button class="copy-pre">Copy</button></div>
 
-  <h2>3. Dynamic Duration-Based Sharding (GitHub Actions / GitLab CI)</h2>
-  <pre><code># .github/workflows/e2e.yml
+  <h2 id="step-3">3. Dynamic Duration-Based Sharding (GitHub Actions / GitLab CI)</h2>
+  <div class="code-wrap"><pre><code># .github/workflows/e2e.yml
 jobs:
   playwright:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        worker: [1, 2, 3, 4]
+        # Community free core supports up to 2 concurrent workers;
+        # expand to [1, 2, 3, 4+] with a Team ($99/mo) dynamic LPT license.
+        worker: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - run: npm ci
+      - run: npx playwright install --with-deps
       - run: npx shardpulse-run --server "$SHARDPULSE_URL" --batch 2
         env:
           SHARDPULSE_URL: ${{ secrets.SHARDPULSE_URL }}
           SHARDPULSE_API_TOKEN: ${{ secrets.SHARDPULSE_API_TOKEN }}
-          SHARDPULSE_WORKER_ID: worker-${{ matrix.worker }}</code></pre>
-  <p>Tip: For suites with heavy <code>globalSetup</code>, pass <code>--batch 2</code> or <code>--batch 3</code> to amortize startup cost across leased spec files.</p>
+          SHARDPULSE_WORKER_ID: worker-${{ matrix.worker }}</code></pre><button class="copy-pre">Copy</button></div>
+  <p>Tip: <code>--batch 2</code> (or <code>--batch 3</code>) passes multiple leased spec files to a single Playwright invocation to amortize heavy <code>globalSetup</code> and browser startup costs.</p>
 
-  <h2>4. Self-Hosted Visual Regression Approval (Lost Pixel / Percy Replacement)</h2>
-  <pre><code>import { test } from '@playwright/test';
+  <h2 id="step-4">4. Self-Hosted Visual Regression Approval (Lost Pixel / Percy Replacement)</h2>
+  <div class="code-wrap"><pre><code>import { test } from '@playwright/test';
 import { captureVisualSnapshot } from '@shardpulse/playwright/visual';
 
 test('pricing page visual regression', async ({ page }) =&gt; {
   await page.goto('/pricing');
   await captureVisualSnapshot(page, 'pricing-desktop', {
     fullPage: true,
-    maxDiffRatio: 0.001, // 0.1% pixel tolerance (fails test on regression by default)
+    maxDiffRatio: 0.001, // 0.1% pixel tolerance (fails test on diff by default)
   });
-});</code></pre>
+});</code></pre><button class="copy-pre">Copy</button></div>
   <p>Open the <strong>Visual Diffs</strong> tab in your local ShardPulse UI to inspect diffs using Side-by-Side, Curtain Swipe, or Onion Skin, and approve new baselines with one click—with zero screenshots leaving your VPC.</p>
 
-  <h2>5. Fetch PR Summary Markdown in CI</h2>
-  <pre><code># Retrieve PR Markdown summary for any run:
-curl -sS -H "Authorization: Bearer $SHARDPULSE_API_TOKEN" \
-  "$SHARDPULSE_URL/api/v1/runs/$RUN_ID" | jq -r '.prCommentMarkdown'</code></pre>
+  <h2 id="step-5">5. Fetch PR Summary Markdown in CI</h2>
+  <div class="code-wrap"><pre><code># Fetch the latest run ID and print its PR Markdown summary:
+RUN_ID=$(curl -sS -H "Authorization: Bearer $SHARDPULSE_API_TOKEN" \
+  "$SHARDPULSE_URL/api/v1/runs?limit=1" | jq -r '.runs[0].id')
 
-  <h2>6. Connect Claude Code / Cursor to Your Private MCP Endpoint</h2>
-  <pre><code>{
+curl -sS -H "Authorization: Bearer $SHARDPULSE_API_TOKEN" \
+  "$SHARDPULSE_URL/api/v1/runs/$RUN_ID" | jq -r '.prCommentMarkdown'</code></pre><button class="copy-pre">Copy</button></div>
+
+  <h2 id="step-6">6. Connect Claude Code / Cursor to Your Private MCP Endpoint</h2>
+  <p><em>Requires a Team ($99/mo) or Business ($249/mo) license.</em></p>
+  <div class="code-wrap"><pre><code>{
   "mcpServers": {
     "shardpulse": {
       "type": "http",
-      "url": "http://your-internal-shardpulse:4100/mcp",
+      "url": "http://localhost:4100/mcp",
       "headers": {
         "Authorization": "Bearer YOUR_SHARDPULSE_API_TOKEN"
       }
     }
   }
-}</code></pre>
+}</code></pre><button class="copy-pre">Copy</button></div>
   <p>Your AI coding agent can call <code>list_recent_runs</code>, <code>inspect_run_failures</code>, <code>get_flaky_tests</code>, <code>get_shard_balance</code>, and <code>list_visual_diffs</code> directly against your private VPC without uploading traces or screenshots to any third-party cloud.</p>
+
+  <h2 id="step-7">7. Offline Ed25519 License Activation &amp; Renewals</h2>
+  <p>After purchasing Team or Business, paste your signed <code>SP1...</code> key into the <strong>License &amp; MCP</strong> tab in the dashboard (or pass via <code>SHARDPULSE_LICENSE_KEY</code> env var). Keys verify 100% offline with zero phone-home traffic and include a <strong>14-day renewal grace buffer</strong>; each monthly renewal automatically emails a refreshed offline key you can drop in without downtime.</p>
+
+  <footer>
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+      <span>&copy; 2026 Ruixin Yang (trading as ShardPulse). Support: <a href="mailto:ruixiny459@gmail.com">ruixiny459@gmail.com</a></span>
+      <span style="display:flex;gap:14px;"><a href="/">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund">Refund Policy</a></span>
+    </div>
+    <div style="font-size:11.5px;color:#64748b;">ShardPulse is an independent third-party product and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation. Playwright is a trademark of Microsoft Corporation. All other product names and trademarks are the property of their respective owners.</div>
+  </footer>
+
+  <script>
+    document.querySelectorAll('.copy-pre').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const code = btn.previousElementSibling?.textContent || '';
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = 'Copied ✓';
+          setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
+        } catch { /* ignore */ }
+      });
+    });
+  </script>
 </body>
 </html>

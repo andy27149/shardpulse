@@ -24,6 +24,7 @@ const MAX_JSON_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_VISUAL_BYTES = 20 * 1024 * 1024; // 20 MB per PNG
 const MAX_ARTIFACT_BYTES = 100 * 1024 * 1024; // 100 MB streamed to disk
 const SESSION_COOKIE_NAME = 'shardpulse_session';
+const SAFE_HOST_RE = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/;
 
 const MIME_MAP = {
   '.html': 'text/html; charset=utf-8',
@@ -49,6 +50,12 @@ const SAFE_INLINE_ARTIFACT_TYPES = new Set([
   'video/mp4',
   'application/zip',
   'application/octet-stream',
+]);
+
+const SIMPLE_CORS_FORM_TYPES = new Set([
+  'text/plain',
+  'application/x-www-form-urlencoded',
+  'multipart/form-data',
 ]);
 
 function escapeHtml(s) {
@@ -85,6 +92,11 @@ function parseCookies(header) {
 }
 
 function readBodyBuffer(req, maxBytes) {
+  const declaredLen = Number(req.headers['content-length']);
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    return Promise.reject(Object.assign(new Error('Payload too large'), { statusCode: 413 }));
+  }
+
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
@@ -123,14 +135,21 @@ async function readJson(req) {
   }
 }
 
-function sendJson(res, statusCode, payload, extraHeaders = {}) {
+function sendJson(res, statusCode, payload, extraHeaders = {}, req = null) {
   const body = JSON.stringify(payload);
-  res.writeHead(statusCode, {
+  const headers = {
     'content-type': 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(body),
     'x-content-type-options': 'nosniff',
     ...extraHeaders,
-  });
+  };
+  if (statusCode === 413) {
+    headers.connection = 'close';
+  }
+  res.writeHead(statusCode, headers);
+  if (statusCode === 413 && req?.socket) {
+    res.once('finish', () => req.socket?.destroy());
+  }
   res.end(body);
 }
 
@@ -157,13 +176,16 @@ export function createShardPulseApp(options = {}) {
     : (process.env.SHARDPULSE_LICENSE_PUBLIC_KEY || DEFAULT_LICENSE_PUBLIC_KEY_PEM);
   const apiToken = options.apiToken !== undefined ? options.apiToken : (process.env.SHARDPULSE_API_TOKEN || '');
   const publicUrlOverride = (options.publicUrl || process.env.SHARDPULSE_PUBLIC_URL || '').replace(/\/+$/, '');
+  const trustProxy = Boolean(options.trustProxy || process.env.SHARDPULSE_TRUST_PROXY === '1');
   const traceViewerDir = findTraceViewerDir(options.traceViewerDir || process.env.SHARDPULSE_TRACE_VIEWER_DIR);
   const leaseTimeoutMs = Number(options.leaseTimeoutMs || process.env.SHARDPULSE_LEASE_TIMEOUT_MS || 120_000);
   const retentionDays = options.retentionDays !== undefined
     ? Number(options.retentionDays)
     : Number(process.env.SHARDPULSE_RETENTION_DAYS || 30);
+  const maxConcurrentVisuals = Math.max(1, Number(options.maxConcurrentVisuals || process.env.SHARDPULSE_MAX_CONCURRENT_VISUALS || 2));
 
-  // Per-process HMAC secret for HttpOnly UI session cookies derived from apiToken
+  let activeVisualDiffs = 0;
+
   const sessionSecret = apiToken
     ? crypto.createHmac('sha256', 'shardpulse-cookie-v1').update(apiToken).digest('hex')
     : '';
@@ -174,7 +196,6 @@ export function createShardPulseApp(options = {}) {
     if (saved) currentLicenseKey = saved.value;
   }
 
-  // Run initial retention pruning & schedule background pruning every 6h
   if (Number.isFinite(retentionDays) && retentionDays > 0) {
     try { pruneExpiredData(db, artifactStore, retentionDays); } catch { /* ignore */ }
   }
@@ -226,38 +247,44 @@ export function createShardPulseApp(options = {}) {
   }
 
   function checkAuth(req) {
-    if (!apiToken) return true;
+    if (!apiToken) return { ok: true, via: 'open' };
     const auth = req.headers.authorization || '';
     if (auth.startsWith('Bearer ') && constantTimeEquals(auth.slice(7), apiToken)) {
-      return true;
+      return { ok: true, via: 'bearer' };
     }
     if (req.headers['x-shardpulse-token'] && constantTimeEquals(req.headers['x-shardpulse-token'], apiToken)) {
-      return true;
+      return { ok: true, via: 'header' };
     }
     const cookies = parseCookies(req.headers.cookie);
     if (verifySessionCookie(cookies[SESSION_COOKIE_NAME])) {
-      return true;
+      return { ok: true, via: 'cookie' };
     }
-    return false;
+    return { ok: false, via: 'none' };
   }
 
   function resolveBaseUrl(req) {
     if (publicUrlOverride) return publicUrlOverride;
-    const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
-    const safeProto = proto === 'https' ? 'https' : 'http';
-    const rawHost = String(req.headers.host || 'localhost:4100').replace(/[^a-zA-Z0-9.:_-]/g, '');
-    return `${safeProto}://${rawHost || 'localhost:4100'}`;
+    let proto = req.socket?.encrypted ? 'https' : 'http';
+    if (trustProxy) {
+      const fwd = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+      if (fwd === 'https' || fwd === 'http') proto = fwd;
+    }
+    const rawHost = String(req.headers.host || '').trim();
+    const safeHost = SAFE_HOST_RE.test(rawHost) ? rawHost : 'localhost:4100';
+    return `${proto}://${safeHost}`;
   }
 
-  function checkSameOriginCsrf(req, baseUrl) {
+  function checkSameOriginCsrf(req, baseUrl, authVia = 'open') {
     const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
-    if (secFetchSite === 'cross-site') return false;
+    if (secFetchSite === 'cross-site' || (authVia === 'cookie' && secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none')) {
+      return false;
+    }
     const origin = req.headers.origin;
     if (origin) {
       try {
         const oUrl = new URL(origin);
         const bUrl = new URL(baseUrl);
-        if (oUrl.host !== bUrl.host) return false;
+        if (oUrl.origin !== bUrl.origin) return false;
       } catch {
         return false;
       }
@@ -268,17 +295,22 @@ export function createShardPulseApp(options = {}) {
   const server = http.createServer(async (req, res) => {
     try {
       const baseUrl = resolveBaseUrl(req);
-      const url = new URL(req.url || '/', baseUrl);
+      let url;
+      try {
+        url = new URL(req.url || '/', baseUrl);
+      } catch {
+        return sendJson(res, 400, { error: 'Malformed request URL' });
+      }
       const pathname = url.pathname;
       const method = req.method || 'GET';
 
       // Minimal unauthenticated liveness probe (zero PII, zero DB queries)
       if (method === 'GET' && pathname === '/api/v1/health') {
-        sendJson(res, 200, { status: 'ok', version: '0.3.0' });
+        sendJson(res, 200, { status: 'ok', version: '0.4.0' });
         return;
       }
 
-      // Dashboard UI shell (prompts for token via /api/v1/auth/login if apiToken is enabled)
+      // Dashboard UI shell
       if (method === 'GET' && pathname === '/') {
         const html = renderDashboardHtml();
         res.writeHead(200, {
@@ -292,7 +324,7 @@ export function createShardPulseApp(options = {}) {
 
       // UI Session login / logout for SHARDPULSE_API_TOKEN
       if (method === 'POST' && pathname === '/api/v1/auth/login') {
-        if (!checkSameOriginCsrf(req, baseUrl)) {
+        if (!checkSameOriginCsrf(req, baseUrl, 'cookie')) {
           return sendJson(res, 403, { error: 'Cross-site request blocked' });
         }
         const body = await readJson(req);
@@ -308,6 +340,9 @@ export function createShardPulseApp(options = {}) {
       }
 
       if (method === 'POST' && pathname === '/api/v1/auth/logout') {
+        if (!checkSameOriginCsrf(req, baseUrl, 'cookie')) {
+          return sendJson(res, 403, { error: 'Cross-site request blocked' });
+        }
         return sendJson(res, 200, { authenticated: false }, {
           'set-cookie': `${SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`,
         });
@@ -365,14 +400,17 @@ export function createShardPulseApp(options = {}) {
           'content-type': MIME_MAP[ext] || 'application/octet-stream',
           'x-content-type-options': 'nosniff',
         });
-        fs.createReadStream(full).pipe(res);
+        const tvStream = fs.createReadStream(full);
+        res.on('close', () => tvStream.destroy());
+        tvStream.pipe(res);
         return;
       }
 
       // Local MCP JSON-RPC Endpoint
       if (method === 'POST' && pathname === '/mcp') {
-        if (!checkAuth(req)) return sendJson(res, 401, { error: 'Unauthorized' });
-        if (!checkSameOriginCsrf(req, baseUrl)) return sendJson(res, 403, { error: 'Cross-site request blocked' });
+        const authInfo = checkAuth(req);
+        if (!authInfo.ok) return sendJson(res, 401, { error: 'Unauthorized' });
+        if (!checkSameOriginCsrf(req, baseUrl, authInfo.via)) return sendJson(res, 403, { error: 'Cross-site request blocked' });
         const body = await readJson(req);
         const lic = getLicenseStatus();
         const mcpResp = handleMcpRequest(db, body, {
@@ -389,11 +427,13 @@ export function createShardPulseApp(options = {}) {
       }
 
       // Protect all /api/v1/* endpoints when apiToken is configured
+      let apiAuth = { ok: true, via: 'open' };
       if (pathname.startsWith('/api/v1/')) {
-        if (!checkAuth(req)) {
+        apiAuth = checkAuth(req);
+        if (!apiAuth.ok) {
           return sendJson(res, 401, { error: 'Unauthorized', authRequired: true });
         }
-        if (method !== 'GET' && method !== 'HEAD' && !checkSameOriginCsrf(req, baseUrl)) {
+        if (method !== 'GET' && method !== 'HEAD' && !checkSameOriginCsrf(req, baseUrl, apiAuth.via)) {
           return sendJson(res, 403, { error: 'Cross-site request blocked' });
         }
       }
@@ -407,8 +447,8 @@ export function createShardPulseApp(options = {}) {
           "SELECT COUNT(*) AS cnt FROM visual_snapshots WHERE project_id = ? AND status IN ('new', 'diff')"
         ).get(projectId)?.cnt || 0;
         const visualBaselines = db.prepare(
-          'SELECT COUNT(*) AS cnt FROM visual_baselines WHERE project_id = ?'
-        ).get(projectId)?.cnt || 0;
+          'SELECT COUNT(*) AS cnt FROM visual_baselines'
+        ).get()?.cnt || 0;
         const recentRuns = db.prepare(
           'SELECT id FROM runs WHERE project_id = ? ORDER BY started_at DESC LIMIT 10'
         ).all(projectId);
@@ -422,7 +462,7 @@ export function createShardPulseApp(options = {}) {
 
         sendJson(res, 200, {
           status: 'ok',
-          version: '0.3.0',
+          version: '0.4.0',
           authEnabled: Boolean(apiToken),
           memoryRssMb: Math.round(mem.rss / (1024 * 1024)),
           trackedSpecs: specCount,
@@ -507,14 +547,14 @@ export function createShardPulseApp(options = {}) {
         const artifacts = db.prepare('SELECT * FROM artifacts WHERE run_id = ? ORDER BY created_at DESC').all(runId);
         const visuals = listVisualSnapshots(db, { projectId: run.project_id, runId, limit: 200 });
         const visualSummary = getVisualSummary(db, runId);
-        const hardFailures = results.filter((r) => (r.status === 'failed' || r.status === 'timedOut') && !r.quarantined);
-        const quarantinedFailures = results.filter((r) => (r.status === 'failed' || r.status === 'timedOut') && r.quarantined);
+        const hardFailures = results.filter((r) => (r.status === 'failed' || r.status === 'timedOut' || r.status === 'interrupted') && !r.quarantined);
+        const quarantinedFailures = results.filter((r) => (r.status === 'failed' || r.status === 'timedOut' || r.status === 'interrupted') && r.quarantined);
         const prCommentMarkdown = buildPrCommentMarkdown(run, hardFailures, quarantinedFailures, balance, baseUrl, visualSummary);
         sendJson(res, 200, { run, balance, results, artifacts, visuals, visualSummary, prCommentMarkdown });
         return;
       }
 
-      // Claim next specs (Dynamic LPT Queue with Community worker cap)
+      // Claim next specs (Dynamic LPT Queue with Community worker & active-lease cap)
       const leaseMatch = pathname.match(/^\/api\/v1\/runs\/([^/]+)\/lease$/);
       if (method === 'POST' && leaseMatch) {
         const runId = safeDecodeParam(leaseMatch[1]);
@@ -575,6 +615,10 @@ export function createShardPulseApp(options = {}) {
       // Upload trace / screenshot / video artifact (streamed directly to disk)
       const uploadArtifactMatch = pathname.match(/^\/api\/v1\/runs\/([^/]+)\/artifacts$/);
       if (method === 'POST' && uploadArtifactMatch) {
+        const rawCt = String(req.headers['content-type'] || 'application/octet-stream').split(';')[0].trim().toLowerCase();
+        if (SIMPLE_CORS_FORM_TYPES.has(rawCt)) {
+          return sendJson(res, 415, { error: 'Unsupported media type for binary artifact upload' });
+        }
         const runId = safeDecodeParam(uploadArtifactMatch[1]);
         const run = db.prepare('SELECT id FROM runs WHERE id = ?').get(runId);
         if (!run) return sendJson(res, 404, { error: 'Run not found' });
@@ -583,16 +627,20 @@ export function createShardPulseApp(options = {}) {
         const kind = url.searchParams.get('kind') || 'trace';
         const specFile = url.searchParams.get('specFile') || '';
         const testTitle = url.searchParams.get('testTitle') || '';
-        const rawCt = String(req.headers['content-type'] || 'application/octet-stream').split(';')[0].trim().toLowerCase();
         const safeContentType = SAFE_INLINE_ARTIFACT_TYPES.has(rawCt) ? rawCt : 'application/octet-stream';
 
         const saved = await artifactStore.saveStream(runId, filename, req, MAX_ARTIFACT_BYTES);
         const id = `art_${crypto.randomBytes(8).toString('hex')}`;
 
-        db.prepare(`
-          INSERT INTO artifacts (id, run_id, spec_file, test_title, kind, filename, content_type, size_bytes, storage_key, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(id, runId, specFile, testTitle, kind, filename, safeContentType, saved.sizeBytes, saved.storageKey, Date.now());
+        try {
+          db.prepare(`
+            INSERT INTO artifacts (id, run_id, spec_file, test_title, kind, filename, content_type, size_bytes, storage_key, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).run(id, runId, specFile, testTitle, kind, filename, safeContentType, saved.sizeBytes, saved.storageKey, Date.now());
+        } catch (dbErr) {
+          artifactStore.delete(saved.storageKey);
+          throw dbErr;
+        }
 
         sendJson(res, 201, {
           id,
@@ -605,7 +653,7 @@ export function createShardPulseApp(options = {}) {
         return;
       }
 
-      // Download artifact (streamed from disk + strict XSS sandbox headers)
+      // Download artifact (streamed from disk + strict XSS sandbox + FD leak guard)
       const getArtifactMatch = pathname.match(/^\/api\/v1\/artifacts\/([^/]+)$/);
       if (method === 'GET' && getArtifactMatch) {
         const id = safeDecodeParam(getArtifactMatch[1]);
@@ -627,39 +675,52 @@ export function createShardPulseApp(options = {}) {
           headers['content-disposition'] = `attachment; filename="${String(row.filename || 'artifact.bin').replace(/[^a-zA-Z0-9._-]/g, '_')}"`;
         }
         res.writeHead(200, headers);
+        res.on('close', () => opened.stream.destroy());
         opened.stream.pipe(res);
         return;
       }
 
-      // Upload visual regression PNG snapshot & compare against approved baseline
+      // Upload visual regression PNG snapshot (concurrency-capped to prevent OOM under burst CI uploads)
       const uploadVisualMatch = pathname.match(/^\/api\/v1\/runs\/([^/]+)\/visuals$/);
       if (method === 'POST' && uploadVisualMatch) {
-        const runId = safeDecodeParam(uploadVisualMatch[1]);
-        const lic = getLicenseStatus();
-        const buf = await readBodyBuffer(req, MAX_VISUAL_BYTES);
-        const snapshot = submitVisualSnapshot(db, artifactStore, {
-          runId,
-          name: url.searchParams.get('name') || '',
-          specFile: url.searchParams.get('specFile') || '',
-          testTitle: url.searchParams.get('testTitle') || '',
-          viewport: url.searchParams.get('viewport') || '1280x720',
-          browser: url.searchParams.get('browser') || 'chromium',
-          threshold: url.searchParams.has('threshold') ? url.searchParams.get('threshold') : 0.1,
-          maxDiffRatio: url.searchParams.has('maxDiffRatio') ? url.searchParams.get('maxDiffRatio') : 0.001,
-          imageBuffer: buf,
-          visualDiffLicensed: hasFeature(lic, 'visualDiff'),
-          maxVisualBaselines: lic.features.maxVisualBaselines ?? 25,
-        });
-        sendJson(res, 201, {
-          snapshot,
-          currentUrl: `${baseUrl}/api/v1/artifacts/${snapshot.current_artifact_id}`,
-          baselineUrl: snapshot.baseline_artifact_id ? `${baseUrl}/api/v1/artifacts/${snapshot.baseline_artifact_id}` : null,
-          diffUrl: snapshot.diff_artifact_id ? `${baseUrl}/api/v1/artifacts/${snapshot.diff_artifact_id}` : null,
-        });
+        const rawCt = String(req.headers['content-type'] || 'image/png').split(';')[0].trim().toLowerCase();
+        if (SIMPLE_CORS_FORM_TYPES.has(rawCt)) {
+          return sendJson(res, 415, { error: 'Content-Type must be image/png' });
+        }
+        if (activeVisualDiffs >= maxConcurrentVisuals) {
+          return sendJson(res, 429, { error: 'Visual diff engine busy; retry shortly' }, { 'retry-after': '2' });
+        }
+        activeVisualDiffs += 1;
+        try {
+          const runId = safeDecodeParam(uploadVisualMatch[1]);
+          const lic = getLicenseStatus();
+          const buf = await readBodyBuffer(req, MAX_VISUAL_BYTES);
+          const snapshot = submitVisualSnapshot(db, artifactStore, {
+            runId,
+            name: url.searchParams.get('name') || '',
+            specFile: url.searchParams.get('specFile') || '',
+            testTitle: url.searchParams.get('testTitle') || '',
+            viewport: url.searchParams.get('viewport') || '1280x720',
+            browser: url.searchParams.get('browser') || 'chromium',
+            threshold: url.searchParams.has('threshold') ? url.searchParams.get('threshold') : 0.1,
+            maxDiffRatio: url.searchParams.has('maxDiffRatio') ? url.searchParams.get('maxDiffRatio') : 0.001,
+            imageBuffer: buf,
+            visualDiffLicensed: hasFeature(lic, 'visualDiff'),
+            maxVisualBaselines: lic.features.maxVisualBaselines ?? 25,
+          });
+          sendJson(res, 201, {
+            snapshot,
+            currentUrl: `${baseUrl}/api/v1/artifacts/${snapshot.current_artifact_id}`,
+            baselineUrl: snapshot.baseline_artifact_id ? `${baseUrl}/api/v1/artifacts/${snapshot.baseline_artifact_id}` : null,
+            diffUrl: snapshot.diff_artifact_id ? `${baseUrl}/api/v1/artifacts/${snapshot.diff_artifact_id}` : null,
+          });
+        } finally {
+          activeVisualDiffs -= 1;
+        }
         return;
       }
 
-      // Bulk approve all pending visual snapshots in a run (enforces visualDiff + baseline cap)
+      // Bulk approve all pending visual snapshots in a run
       const approveAllVisualsMatch = pathname.match(/^\/api\/v1\/runs\/([^/]+)\/visuals\/approve-all$/);
       if (method === 'POST' && approveAllVisualsMatch) {
         const runId = safeDecodeParam(approveAllVisualsMatch[1]);
@@ -705,7 +766,7 @@ export function createShardPulseApp(options = {}) {
         return;
       }
 
-      // Approve or reject a single visual snapshot (enforces visualDiff + baseline cap)
+      // Approve or reject a single visual snapshot
       const reviewVisualMatch = pathname.match(/^\/api\/v1\/visuals\/([^/]+)\/review$/);
       if (method === 'POST' && reviewVisualMatch) {
         const snapshotId = safeDecodeParam(reviewVisualMatch[1]);
@@ -733,8 +794,12 @@ export function createShardPulseApp(options = {}) {
         return;
       }
 
-      // Manual quarantine toggle
+      // Manual quarantine toggle (requires Team/Business autoQuarantine license)
       if (method === 'POST' && pathname === '/api/v1/quarantine') {
+        const lic = getLicenseStatus();
+        if (!hasFeature(lic, 'autoQuarantine')) {
+          return sendJson(res, 403, { error: 'Flaky quarantine requires a Team ($99/mo) or Business ($249/mo) license.' });
+        }
         const body = await readJson(req);
         const out = setManualQuarantine(db, {
           projectId: body.projectId || 'default',
@@ -750,8 +815,9 @@ export function createShardPulseApp(options = {}) {
       sendJson(res, 404, { error: `Not found: ${method} ${pathname}` });
     } catch (err) {
       const code = err.statusCode || 500;
+      const extraHeaders = code === 503 ? { 'retry-after': '1' } : {};
       if (!res.headersSent) {
-        sendJson(res, code, { error: err.message || 'Internal server error' });
+        sendJson(res, code, { error: err.message || 'Internal server error' }, extraHeaders, req);
       }
     }
   });
