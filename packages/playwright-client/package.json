@@ -11,9 +11,32 @@
     "./visual": "./src/visual.mjs"
   },
   "bin": {
-    "shardpulse-run": "./bin/shardpulse-run.mjs"
+    "shardpulse-run": "bin/shardpulse-run.mjs"
   },
-  "keywords": ["playwright", "sharding", "flaky-tests", "visual-regression", "lost-pixel-alternative", "ci", "trace-viewer", "self-hosted"],
+  "files": [
+    "bin/",
+    "src/",
+    "README.md"
+  ],
+  "homepage": "https://shardpulse.dstchecker.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andy27149/shardpulse.git",
+    "directory": "packages/playwright-client"
+  },
+  "bugs": {
+    "url": "https://github.com/andy27149/shardpulse/issues"
+  },
+  "keywords": [
+    "playwright",
+    "sharding",
+    "flaky-tests",
+    "visual-regression",
+    "lost-pixel-alternative",
+    "ci",
+    "trace-viewer",
+    "self-hosted"
+  ],
   "license": "MIT",
   "engines": {
     "node": ">=20.0.0"
