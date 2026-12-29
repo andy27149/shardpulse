@@ -14,8 +14,8 @@ export function createBillingServer(options = {}) {
   const adapter = options.adapter || new CreemAdapter({
     webhookSecret: options.creemWebhookSecret || process.env.CREEM_WEBHOOK_SECRET || 'whsec_test_secret',
     productTierMap: options.productTierMap || {
-      [process.env.CREEM_PRODUCT_TEAM || 'prod_team']: TIERS.TEAM,
-      [process.env.CREEM_PRODUCT_BUSINESS || 'prod_business']: TIERS.BUSINESS,
+      [process.env.CREEM_PRODUCT_TEAM || 'prod_9yKr6FLLOpCaCAelHLAsH']: TIERS.TEAM,
+      [process.env.CREEM_PRODUCT_BUSINESS || 'prod_1wsUhcugZVvUm7WbjaYRcl']: TIERS.BUSINESS,
     },
   });
 
