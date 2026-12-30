@@ -40,7 +40,7 @@ export interface RunDynamicWorkerOptions {
   commitSha?: string;
   workerId: string;
   specs: string[];
-  batchSize?: number;
+  batchSize?: number | 'auto';
   heartbeatIntervalMs?: number;
   failOnVisualDiff?: boolean;
   waitForStragglers?: boolean;

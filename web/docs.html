@@ -105,12 +105,12 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm ci
       - run: npx playwright install --with-deps
-      - run: npx shardpulse-run --server "$SHARDPULSE_URL" --batch 2
+      - run: npx shardpulse-run --server "$SHARDPULSE_URL" --batch auto
         env:
           SHARDPULSE_URL: ${{ secrets.SHARDPULSE_URL }}
           SHARDPULSE_API_TOKEN: ${{ secrets.SHARDPULSE_API_TOKEN }}
           SHARDPULSE_WORKER_ID: worker-${{ matrix.worker }}</code></pre><button class="copy-pre">Copy</button></div>
-  <p>Tip: <code>--batch 2</code> (or <code>--batch 3</code>) passes multiple leased spec files to a single Playwright invocation to amortize heavy <code>globalSetup</code> and browser startup costs.</p>
+  <p><strong>Smart auto-batching (default):</strong> <code>--batch auto</code> keeps heavy specs solo so they parallelize immediately across workers, while automatically packing fast specs into a single Playwright invocation to avoid per-spec Chromium cold-start overhead. Pass a fixed integer (e.g. <code>--batch 2</code> or <code>--batch 3</code>) anytime if you want manual control.</p>
 
   <h2 id="step-4">4. Self-Hosted Visual Regression Approval (Lost Pixel / Percy Replacement)</h2>
   <div class="code-wrap"><pre><code>import { test } from '@playwright/test';
@@ -125,7 +125,14 @@ test('pricing page visual regression', async ({ page }) =&gt; {
 });</code></pre><button class="copy-pre">Copy</button></div>
   <p>Open the <strong>Visual Diffs</strong> tab in your local ShardPulse UI to inspect diffs using Side-by-Side, Curtain Swipe, or Onion Skin, and approve new baselines with one click—with zero screenshots leaving your VPC.</p>
 
-  <h2 id="step-5">5. Fetch PR Summary Markdown in CI</h2>
+  <h2 id="step-5">5. Drop-In GitHub PR Summary Comment Action</h2>
+  <p>Post and update one idempotent PR comment (pass/fail summary, quarantined flakes, shard balance, visual diffs &amp; same-origin trace links) with zero custom <code>curl</code> scripting:</p>
+  <div class="code-wrap"><pre><code># In a follow-up job with `needs: playwright` and `permissions: { pull-requests: write }`
+- uses: andy27149/shardpulse/.github/actions/pr-comment@main
+  with:
+    server-url: ${{ secrets.SHARDPULSE_URL }}
+    api-token: ${{ secrets.SHARDPULSE_API_TOKEN }}</code></pre><button class="copy-pre">Copy</button></div>
+  <p>Or fetch the raw Markdown via API (GitLab CI / CircleCI / custom bots):</p>
   <div class="code-wrap"><pre><code># Fetch the latest run ID and print its PR Markdown summary:
 RUN_ID=$(curl -sS -H "Authorization: Bearer $SHARDPULSE_API_TOKEN" \
   "$SHARDPULSE_URL/api/v1/runs?limit=1" | jq -r '.runs[0].id')

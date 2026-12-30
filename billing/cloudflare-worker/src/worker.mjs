@@ -218,12 +218,19 @@ function jsonResp(payload, status = 200) {
   });
 }
 
-function mapProductTier(env, productId) {
-  const productTierMap = {
-    [env.CREEM_PRODUCT_TEAM || 'prod_9yKr6FLLOpCaCAelHLAsH']: 'team',
-    [env.CREEM_PRODUCT_BUSINESS || 'prod_1wsUhcugZVvUm7WbjaYRcl']: 'business',
-  };
-  return productTierMap[productId] || null;
+function resolveProductPlan(env, productId) {
+  if (!productId) return null;
+  const map = new Map([
+    [env.CREEM_PRODUCT_TEAM || 'prod_9yKr6FLLOpCaCAelHLAsH', { tier: 'team', interval: 'monthly' }],
+    [env.CREEM_PRODUCT_BUSINESS || 'prod_1wsUhcugZVvUm7WbjaYRcl', { tier: 'business', interval: 'monthly' }],
+  ]);
+  if (env.CREEM_PRODUCT_TEAM_ANNUAL) {
+    map.set(env.CREEM_PRODUCT_TEAM_ANNUAL, { tier: 'team', interval: 'annual' });
+  }
+  if (env.CREEM_PRODUCT_BUSINESS_ANNUAL) {
+    map.set(env.CREEM_PRODUCT_BUSINESS_ANNUAL, { tier: 'business', interval: 'annual' });
+  }
+  return map.get(productId) || null;
 }
 
 export default {
@@ -292,7 +299,9 @@ export default {
 
       const obj = body.object || {};
       const productId = obj.product_id || obj.product?.id || obj.order?.product || '';
-      const tier = mapProductTier(env, productId);
+      const plan = resolveProductPlan(env, productId);
+      const tier = plan?.tier || null;
+      const interval = plan?.interval || 'monthly';
       const customer = obj.customer || {};
       const checkoutId = obj.checkout_id || (eventType === 'checkout.completed' ? obj.id : '') || obj.id || '';
       const subscriptionId = obj.subscription_id || obj.subscription?.id || (eventType.startsWith('subscription.') ? obj.id : '') || '';
@@ -301,8 +310,9 @@ export default {
       if (isIssuing) {
         if (!tier) return jsonResp({ error: `Unmapped product_id: ${productId}` }, 400);
 
+        const defaultPeriodMs = interval === 'annual' ? 366 * 86_400_000 : 31 * 86_400_000;
         const periodEndRaw = obj.current_period_end_date || obj.current_period_end || obj.next_billing_date || obj.subscription?.current_period_end_date || null;
-        const baseEndMs = periodEndRaw && !Number.isNaN(Date.parse(periodEndRaw)) ? Date.parse(periodEndRaw) : Date.now() + 31 * 86_400_000;
+        const baseEndMs = periodEndRaw && !Number.isNaN(Date.parse(periodEndRaw)) ? Date.parse(periodEndRaw) : Date.now() + defaultPeriodMs;
         const expiresAt = new Date(baseEndMs + RENEWAL_GRACE_MS).toISOString();
 
         const existingCheckout = checkoutId

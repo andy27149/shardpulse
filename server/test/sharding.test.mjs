@@ -87,3 +87,42 @@ test('Crashed worker stale lease recovery re-assigns uncompleted specs without l
   assert.ok(balance.balanceEfficiency > 0.85);
   db.close();
 });
+
+test('Auto-batching keeps heavy specs solo while packing fast specs into one Playwright invocation', () => {
+  const db = openDatabase(':memory:');
+  const specs = [
+    '01-heavy-a.spec.ts',
+    '02-heavy-b.spec.ts',
+    '03-fast-a.spec.ts',
+    '04-fast-b.spec.ts',
+    '05-fast-c.spec.ts',
+    '06-fast-d.spec.ts',
+  ];
+  const warmRun = registerRun(db, { ciBuildId: 'auto-warm-seed', specs });
+  const timings = {
+    '01-heavy-a.spec.ts': 12_000,
+    '02-heavy-b.spec.ts': 10_000,
+    '03-fast-a.spec.ts': 1_200,
+    '04-fast-b.spec.ts': 1_000,
+    '05-fast-c.spec.ts': 800,
+    '06-fast-d.spec.ts': 600,
+  };
+  for (let i = 0; i < specs.length; i++) {
+    const c = claimNextSpecs(db, { runId: warmRun.id, workerId: 'seed', batchSize: 1 });
+    completeSpecTask(db, { runId: warmRun.id, specFile: c.tasks[0].specFile, workerId: 'seed', actualMs: timings[c.tasks[0].specFile] });
+  }
+
+  const run = registerRun(db, { ciBuildId: 'auto-test', specs });
+  const l1 = claimNextSpecs(db, { runId: run.id, workerId: 'w1', batchSize: 'auto', dynamicSharding: true });
+  assert.deepEqual(l1.tasks.map((t) => t.specFile), ['01-heavy-a.spec.ts'], 'Heavy spec >= 8000ms must stay solo');
+
+  const l2 = claimNextSpecs(db, { runId: run.id, workerId: 'w2', batchSize: 'auto', dynamicSharding: true });
+  assert.deepEqual(l2.tasks.map((t) => t.specFile), ['02-heavy-b.spec.ts'], 'Second heavy spec must stay solo');
+
+  const l3 = claimNextSpecs(db, { runId: run.id, workerId: 'w1', batchSize: 'auto', dynamicSharding: true });
+  assert.equal(l3.tasks.length, 2, '4 remaining fast specs must pack into balanced batch of 2 so peer worker gets the other 2');
+
+  const l4 = claimNextSpecs(db, { runId: run.id, workerId: 'w2', batchSize: 'auto', dynamicSharding: true });
+  assert.equal(l4.tasks.length, 2, 'Peer worker should receive the remaining 2 fast specs');
+  db.close();
+});

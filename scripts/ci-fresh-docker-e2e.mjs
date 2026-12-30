@@ -72,14 +72,14 @@ const specsDir = path.join(E2E_DIR, 'tests');
 fs.mkdirSync(specsDir, { recursive: true });
 
 try {
-  // 2. Write 6 genuinely skewed browser specs (alphabetically heavy specs clustered in shard 1/2!)
+  // 2. Write 6 genuinely skewed browser specs (heavy specs clustered in static shard 1/2!)
   const specDefs = [
-    { file: '01-billing-heavy-a.spec.mjs', delay: 2200, visual: false },
-    { file: '02-billing-heavy-b.spec.mjs', delay: 2200, visual: false },
-    { file: '03-checkout-visual.spec.mjs', delay: 200, visual: true },
-    { file: '04-auth.spec.mjs', delay: 150, visual: false },
-    { file: '05-settings.spec.mjs', delay: 150, visual: false },
-    { file: '06-health.spec.mjs', delay: 150, visual: false },
+    { file: '01-billing-heavy-a.spec.mjs', delay: 4500, visual: false },
+    { file: '02-billing-heavy-b.spec.mjs', delay: 4500, visual: false },
+    { file: '03-checkout-visual.spec.mjs', delay: 300, visual: true },
+    { file: '04-auth.spec.mjs', delay: 250, visual: false },
+    { file: '05-settings.spec.mjs', delay: 250, visual: false },
+    { file: '06-health.spec.mjs', delay: 250, visual: false },
   ];
 
   for (const s of specDefs) {
@@ -201,15 +201,15 @@ test('${s.file}', async ({ page }) => {
   assert.equal(st1.code, 0, `Static shard 1 failed: ${st1.stderr}`);
   assert.equal(st2.code, 0, `Static shard 2 failed: ${st2.stderr}`);
 
-  // Cold Dynamic run #1 (learns EWMA durations from real Chromium runs)
+  // Cold Dynamic run #1 (learns EWMA durations from real Chromium runs) + Warm run #2 using --batch auto
   const runDyn = async (buildId) => {
     const t0 = Date.now();
     const [w1, w2] = await Promise.all([
-      runSpawn(process.execPath, [spBin, '--server', SERVER_URL, '--batch', '1'], {
+      runSpawn(process.execPath, [spBin, '--server', SERVER_URL, '--batch', 'auto'], {
         cwd: E2E_DIR,
         env: { ...process.env, SHARDPULSE_URL: SERVER_URL, SHARDPULSE_API_TOKEN: API_TOKEN, SHARDPULSE_BUILD_ID: buildId, SHARDPULSE_WORKER_ID: 'ci-w1', CAPTURE_VISUAL: '0' },
       }),
-      runSpawn(process.execPath, [spBin, '--server', SERVER_URL, '--batch', '1'], {
+      runSpawn(process.execPath, [spBin, '--server', SERVER_URL, '--batch', 'auto'], {
         cwd: E2E_DIR,
         env: { ...process.env, SHARDPULSE_URL: SERVER_URL, SHARDPULSE_API_TOKEN: API_TOKEN, SHARDPULSE_BUILD_ID: buildId, SHARDPULSE_WORKER_ID: 'ci-w2', CAPTURE_VISUAL: '0' },
       }),
@@ -221,15 +221,20 @@ test('${s.file}', async ({ page }) => {
 
   const cold = await runDyn('e2e-lpt-cold');
   const warm = await runDyn('e2e-lpt-warm');
+  const balanceRatio = Number((Math.min(warm.w1Ms, warm.w2Ms) / Math.max(warm.w1Ms, warm.w2Ms)).toFixed(3));
   const speedupPct = (((staticWallMs - warm.wallMs) / staticWallMs) * 100).toFixed(1);
 
   console.log('=== REAL_CHROMIUM_DOCKER_E2E_BENCHMARK ===');
   console.log(`Static 2-shard wall-clock : ${staticWallMs} ms (shard1=${st1.durationMs}ms, shard2=${st2.durationMs}ms)`);
-  console.log(`Dynamic LPT cold wall-clock: ${cold.wallMs} ms (w1=${cold.w1Ms}ms, w2=${cold.w2Ms}ms)`);
-  console.log(`Dynamic LPT warm wall-clock: ${warm.wallMs} ms (w1=${warm.w1Ms}ms, w2=${warm.w2Ms}ms)`);
+  console.log(`Dynamic auto cold wall    : ${cold.wallMs} ms (w1=${cold.w1Ms}ms, w2=${cold.w2Ms}ms)`);
+  console.log(`Dynamic auto warm wall    : ${warm.wallMs} ms (w1=${warm.w1Ms}ms, w2=${warm.w2Ms}ms)`);
+  console.log(`Warm balance ratio        : ${(balanceRatio * 100).toFixed(1)}%`);
   console.log(`Real Chromium speedup      : ${speedupPct}%`);
   console.log(`Real visual diff pixels    : ${diffs[0].diff_pixels} px (${(diffs[0].diff_ratio * 100).toFixed(3)}%)`);
   console.log('==========================================');
+
+  assert.ok(warm.wallMs < staticWallMs, `Expected warm --batch auto (${warm.wallMs}ms) to beat static 2-shard (${staticWallMs}ms)`);
+  assert.ok(balanceRatio >= 0.75, `Expected balanced workers >= 75%, got ${(balanceRatio * 100).toFixed(1)}%`);
 
   // 6. Restart container -> verify SQLite WAL persistence of license, runs & approved baseline
   execFileSync('docker', ['restart', CONTAINER_NAME], { stdio: 'inherit' });

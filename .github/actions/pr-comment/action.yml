@@ -1,0 +1,43 @@
+name: 'ShardPulse PR Report Comment'
+description: 'Posts or updates an idempotent ShardPulse E2E summary, shard balance, flaky quarantine, and visual diff comment on GitHub Pull Requests.'
+
+inputs:
+  server-url:
+    description: 'Base URL of your self-hosted ShardPulse server (e.g. https://shardpulse.internal.example)'
+    required: true
+  api-token:
+    description: 'SHARDPULSE_API_TOKEN bearer token (if auth is enabled)'
+    required: false
+    default: ''
+  project-id:
+    description: 'ShardPulse project ID'
+    required: false
+    default: 'default'
+  run-id:
+    description: 'Explicit ShardPulse run ID (optional; defaults to matching current GITHUB_RUN_ID-GITHUB_RUN_ATTEMPT)'
+    required: false
+    default: ''
+  github-token:
+    description: 'GitHub token with pull-requests: write permission'
+    required: false
+    default: ${{ github.token }}
+  comment-marker:
+    description: 'Hidden HTML marker used to update the same PR comment idempotently'
+    required: false
+    default: '<!-- shardpulse-pr-report -->'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Post or update ShardPulse PR report comment
+      shell: bash
+      env:
+        SHARDPULSE_URL: ${{ inputs.server-url }}
+        SHARDPULSE_API_TOKEN: ${{ inputs.api-token }}
+        SHARDPULSE_PROJECT: ${{ inputs.project-id }}
+        SHARDPULSE_RUN_ID: ${{ inputs.run-id }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        COMMENT_MARKER: ${{ inputs.comment-marker }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        CI_BUILD_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      run: node "${{ github.action_path }}/../../../scripts/pr-comment-sync.mjs"

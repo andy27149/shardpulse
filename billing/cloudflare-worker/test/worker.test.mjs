@@ -327,6 +327,46 @@ test('Cloudflare Worker chaos: mid-cycle upgrade, lifecycle sync, Resend 4xx/5xx
     const dispJson = await dispRes.json();
     assert.equal(dispJson.statusUpdated, 'disputed');
     assert.equal(dispJson.alertSent, true);
+
+    // 7. Annual plan product support (only matches when explicitly configured!)
+    resendBehavior = 'ok';
+    const emptyUnmapped = JSON.stringify({
+      id: 'evt_c_empty',
+      eventType: 'checkout.completed',
+      object: { id: 'chk_empty', product_id: '', customer: { email: 'x@y.dev' } },
+    });
+    const emptyRes = await worker.fetch(new Request('https://billing.example/webhooks/creem', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'creem-signature': signWebhook(emptyUnmapped, env.CREEM_WEBHOOK_SECRET) },
+      body: emptyUnmapped,
+    }), env);
+    assert.equal(emptyRes.status, 400);
+
+    const annualEnv = { ...env, CREEM_PRODUCT_TEAM_ANNUAL: 'prod_team_annual_test' };
+    const annPayload = JSON.stringify({
+      id: 'evt_c_ann',
+      eventType: 'checkout.completed',
+      object: {
+        id: 'chk_c_ann',
+        subscription_id: 'sub_c_ann',
+        product_id: 'prod_team_annual_test',
+        amount: 99000,
+        currency: 'USD',
+        customer: { email: 'procurement@corp.dev', name: 'Corp Annual', country: 'US' },
+      },
+    });
+    const annRes = await worker.fetch(new Request('https://billing.example/webhooks/creem', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'creem-signature': signWebhook(annPayload, env.CREEM_WEBHOOK_SECRET) },
+      body: annPayload,
+    }), annualEnv);
+    assert.equal(annRes.status, 200);
+    const annJson = await annRes.json();
+    assert.equal(annJson.tier, 'team');
+    const annRow = sqliteDb.prepare('SELECT expires_at, license_key FROM issued_licenses WHERE id = ?').get(annJson.issuedLicenseId);
+    const daysValid = (Date.parse(annRow.expires_at) - Date.now()) / 86_400_000;
+    assert.ok(daysValid >= 378 && daysValid <= 382, `Annual key should include ~366d + 14d grace, got ${daysValid}`);
+    assert.equal(verifyLicense(annRow.license_key, publicKeyPem).tier, 'team');
   } finally {
     globalThis.fetch = origFetch;
     sqliteDb.close();

@@ -84,7 +84,18 @@ SHARDPULSE_URL=http://localhost:4100 SHARDPULSE_API_TOKEN=change-me-in-productio
 ### Replace Static Sharding in GitHub Actions / GitLab CI / CircleCI
 
 ```bash
-npx shardpulse-run --server "$SHARDPULSE_URL" --batch 2
+npx shardpulse-run --server "$SHARDPULSE_URL" --batch auto
+```
+
+`--batch auto` (default) keeps heavy specs solo so they parallelize immediately across workers, while packing fast specs into one Playwright invocation to eliminate per-spec Chromium cold-start overhead.
+
+### Drop-In GitHub PR Report Comment Action
+
+```yaml
+- uses: andy27149/shardpulse/.github/actions/pr-comment@main
+  with:
+    server-url: ${{ secrets.SHARDPULSE_URL }}
+    api-token: ${{ secrets.SHARDPULSE_API_TOKEN }}
 ```
 
 ### Self-Hosted Visual Regression Testing

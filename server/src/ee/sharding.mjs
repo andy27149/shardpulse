@@ -98,6 +98,8 @@ export function claimNextSpecs(db, {
   runId,
   workerId,
   batchSize = 1,
+  targetBatchMs = 8_000,
+  maxAutoBatch = 4,
   leaseTimeoutMs = 120_000,
   dynamicSharding = true,
   maxConcurrentWorkers = Infinity,
@@ -106,7 +108,8 @@ export function claimNextSpecs(db, {
   if (!runId || !workerId) {
     throw Object.assign(new Error('runId and workerId are required'), { statusCode: 400 });
   }
-  const safeBatch = Math.max(1, Math.min(20, Number(batchSize) || 1));
+  const isAutoBatch = String(batchSize).toLowerCase() === 'auto';
+  const safeBatch = isAutoBatch ? 1 : Math.max(1, Math.min(20, Number(batchSize) || 1));
 
   return withWriteTransaction(db, () => {
     reclaimStaleLeases(db, runId, leaseTimeoutMs, now);
@@ -137,21 +140,60 @@ export function claimNextSpecs(db, {
       }
     }
 
-    const effectiveBatch = Number.isFinite(maxConcurrentWorkers)
-      ? Math.min(safeBatch, 1)
-      : safeBatch;
-
     const orderBy = dynamicSharding
       ? 'estimated_ms DESC, spec_file ASC'
       : 'spec_file ASC';
 
-    const candidates = db.prepare(`
-      SELECT id, spec_file, estimated_ms, attempt
-      FROM shard_tasks
-      WHERE run_id = ? AND status = 'pending'
-      ORDER BY ${orderBy}
-      LIMIT ?
-    `).all(runId, effectiveBatch);
+    let candidates;
+    if (isAutoBatch && !Number.isFinite(maxConcurrentWorkers)) {
+      const countsRow = db.prepare(`
+        SELECT
+          SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
+          SUM(CASE WHEN status = 'leased' THEN 1 ELSE 0 END) AS leased
+        FROM shard_tasks
+        WHERE run_id = ?
+      `).get(runId);
+      const pendingCount = countsRow?.pending || 0;
+      const leasedCount = countsRow?.leased || 0;
+      const pool = db.prepare(`
+        SELECT id, spec_file, estimated_ms, attempt
+        FROM shard_tasks
+        WHERE run_id = ? AND status = 'pending'
+        ORDER BY ${orderBy}
+        LIMIT ?
+      `).all(runId, Math.max(1, maxAutoBatch));
+
+      candidates = [];
+      if (pool.length > 0) {
+        candidates.push(pool[0]);
+        let accumulatedMs = pool[0].estimated_ms;
+        // Keep heavy specs solo (>= targetBatchMs).
+        // Pack fast specs together without starving peer workers; allow tail packing of <=2 fast specs when peers already have active leases.
+        const maxPerWorker = pendingCount <= 2 && leasedCount > 0
+          ? Math.min(maxAutoBatch, pendingCount)
+          : Math.min(maxAutoBatch, Math.max(1, Math.floor(pendingCount / 2)));
+        if (accumulatedMs < targetBatchMs && maxPerWorker > 1) {
+          for (let i = 1; i < pool.length && candidates.length < maxPerWorker; i++) {
+            const next = pool[i];
+            if (accumulatedMs + next.estimated_ms <= targetBatchMs) {
+              candidates.push(next);
+              accumulatedMs += next.estimated_ms;
+            }
+          }
+        }
+      }
+    } else {
+      const effectiveBatch = Number.isFinite(maxConcurrentWorkers)
+        ? Math.min(safeBatch, 1)
+        : safeBatch;
+      candidates = db.prepare(`
+        SELECT id, spec_file, estimated_ms, attempt
+        FROM shard_tasks
+        WHERE run_id = ? AND status = 'pending'
+        ORDER BY ${orderBy}
+        LIMIT ?
+      `).all(runId, effectiveBatch);
+    }
 
     const updateStmt = db.prepare(`
       UPDATE shard_tasks

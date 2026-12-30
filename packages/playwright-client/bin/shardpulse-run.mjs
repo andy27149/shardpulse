@@ -20,7 +20,7 @@ Options:
   --server <url>             ShardPulse server URL (or SHARDPULSE_URL env)
   --project <id>             Project ID (default: SHARDPULSE_PROJECT or "default")
   --dir <path>               Fallback test directory if playwright --list fails (default: "tests")
-  --batch <n>                Specs per Playwright invocation to amortize globalSetup (default: 1)
+  --batch <n|auto>           Specs per Playwright invocation (default: auto — keeps heavy specs solo, packs fast specs)
   --wait-for-stragglers      Wait briefly while leased tasks remain so crashed workers are rescued
   --no-fail-on-visual-diff   Do not fail worker exit code on unresolved visual diffs
   --help, -h                 Show this help message
@@ -144,7 +144,8 @@ async function main() {
   const serverUrl = flags.get('--server') || process.env.SHARDPULSE_URL || 'http://localhost:4100';
   const projectId = flags.get('--project') || process.env.SHARDPULSE_PROJECT || 'default';
   const testDir = flags.get('--dir') || 'tests';
-  const batchSize = Math.max(1, Number(flags.get('--batch') || '1') || 1);
+  const rawBatch = String(flags.get('--batch') || 'auto').trim().toLowerCase();
+  const batchSize = rawBatch === 'auto' ? 'auto' : Math.max(1, Math.min(20, Number(rawBatch) || 1));
   const failOnVisualDiff = flags.get('--no-fail-on-visual-diff') !== 'true';
   const waitForStragglers = flags.get('--wait-for-stragglers') === 'true';
   const ci = detectCiContext();
