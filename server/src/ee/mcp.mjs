@@ -99,7 +99,7 @@ export function handleMcpRequest(db, body, { baseUrl = 'http://localhost:4100', 
       id,
       result: {
         protocolVersion: '2025-03-26',
-        serverInfo: { name: 'shardpulse-mcp', version: '0.3.0' },
+        serverInfo: { name: 'shardpulse-mcp', version: '0.4.0' },
         capabilities: { tools: {} },
       },
     };

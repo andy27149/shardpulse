@@ -1,14 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-ShardPulse-Commercial
 import crypto from 'node:crypto';
 import { comparePngBuffers, decodePng, sha256Hex } from './png-diff.mjs';
-
-function safeRollback(db) {
-  try {
-    db.exec('ROLLBACK');
-  } catch {
-    // ignore
-  }
-}
+import { withWriteTransaction } from '../db.mjs';
 
 function parseFiniteUnit(value, fallback) {
   if (value === undefined || value === null || value === '') return fallback;
@@ -135,8 +128,7 @@ export function submitVisualSnapshot(db, artifactStore, {
 
     const snapshotId = `vis_${crypto.randomBytes(8).toString('hex')}`;
 
-    db.exec('BEGIN IMMEDIATE');
-    try {
+    withWriteTransaction(db, () => {
       db.prepare(`
         INSERT INTO artifacts (id, run_id, spec_file, test_title, kind, filename, content_type, size_bytes, storage_key, created_at)
         VALUES (?, ?, ?, ?, 'visual_current', ?, 'image/png', ?, ?, ?)
@@ -202,12 +194,7 @@ export function submitVisualSnapshot(db, artifactStore, {
         baselineHeight,
         now
       );
-
-      db.exec('COMMIT');
-    } catch (dbErr) {
-      safeRollback(db);
-      throw dbErr;
-    }
+    });
 
     return db.prepare('SELECT * FROM visual_snapshots WHERE id = ?').get(snapshotId);
   } catch (err) {
@@ -234,11 +221,9 @@ export function reviewVisualSnapshot(db, {
     throw Object.assign(new Error('decision must be "approve" or "reject"'), { statusCode: 400 });
   }
 
-  db.exec('BEGIN IMMEDIATE');
-  try {
+  return withWriteTransaction(db, () => {
     const snap = db.prepare('SELECT * FROM visual_snapshots WHERE id = ?').get(snapshotId);
     if (!snap) {
-      safeRollback(db);
       throw Object.assign(new Error(`Visual snapshot not found: ${snapshotId}`), { statusCode: 404 });
     }
 
@@ -251,7 +236,6 @@ export function reviewVisualSnapshot(db, {
           'SELECT COUNT(*) AS cnt FROM visual_baselines'
         ).get()?.cnt || 0;
         if (baselineCount >= maxVisualBaselines) {
-          safeRollback(db);
           throw Object.assign(
             new Error(`Visual baseline limit reached (${maxVisualBaselines} per instance). Upgrade license for more visual baselines.`),
             { statusCode: 403 }
@@ -299,12 +283,8 @@ export function reviewVisualSnapshot(db, {
       );
     }
 
-    db.exec('COMMIT');
     return db.prepare('SELECT * FROM visual_snapshots WHERE id = ?').get(snapshotId);
-  } catch (err) {
-    safeRollback(db);
-    throw err;
-  }
+  });
 }
 
 export function bulkApproveRunVisuals(db, {

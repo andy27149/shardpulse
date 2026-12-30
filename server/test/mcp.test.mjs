@@ -23,6 +23,7 @@ test('Local MCP server enforces license gate and serves failing runs & flaky tes
   // Licensed -> initialize, tools/list, tools/call
   const init = handleMcpRequest(db, { jsonrpc: '2.0', id: 1, method: 'initialize' }, { mcpLicensed: true });
   assert.equal(init.result.serverInfo.name, 'shardpulse-mcp');
+  assert.equal(init.result.serverInfo.version, '0.4.0');
 
   const list = handleMcpRequest(db, { jsonrpc: '2.0', id: 2, method: 'tools/list' }, { mcpLicensed: true });
   assert.equal(list.result.tools.length, 5);

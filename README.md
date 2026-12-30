@@ -100,6 +100,24 @@ test('checkout summary matches approved baseline', async ({ page }) => {
 
 Or attach PNGs via Playwright's native `testInfo.attach('visual:checkout-summary', { body: await page.screenshot(), contentType: 'image/png' })` and review diffs side-by-side, with curtain-swipe or onion-skin overlay, right inside your self-hosted dashboard.
 
+### Safe Backups & Upgrades (SQLite WAL)
+
+> **Never `cp` a live `shardpulse.sqlite` file** while the container is running (WAL mode keeps recent frames in `.sqlite-wal`). Use an online `VACUUM INTO` snapshot or pause the container briefly to archive `/data`:
+
+```bash
+# Consistent online DB snapshot (zero downtime)
+docker exec shardpulse node --disable-warning=ExperimentalWarning -e "
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync('/data/shardpulse.sqlite');
+  db.exec(\"VACUUM INTO '/data/shardpulse-backup.sqlite'\");
+  db.close();
+"
+docker cp shardpulse:/data/shardpulse-backup.sqlite ./shardpulse-backup.sqlite
+docker exec shardpulse rm -f /data/shardpulse-backup.sqlite
+```
+
+For full SQLite + PNG/trace artifact backups and rollback steps, see [shardpulse.dev/docs#step-8](https://shardpulse.dev/docs#step-8).
+
 ---
 
 ## Open-Core Licensing (Flat Per Instance — Unlimited Seats & Test Runs)

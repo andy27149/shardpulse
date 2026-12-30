@@ -184,6 +184,23 @@ test('Security hardening: baked production public key, PNG bomb/OOM guard, XSS/C
       body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
     });
     assert.equal(notifRes.status, 202);
+
+    // 12. Login brute-force rate limit: 10 failed attempts -> 11th returns 429 with Retry-After
+    for (let i = 0; i < 10; i++) {
+      const bad = await fetch(`${base}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token: `wrong-${i}` }),
+      });
+      assert.equal(bad.status, 401);
+    }
+    const locked = await fetch(`${base}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token }),
+    });
+    assert.equal(locked.status, 429);
+    assert.ok(Number(locked.headers.get('retry-after')) > 0);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     db.close();

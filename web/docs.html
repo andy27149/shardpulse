@@ -55,6 +55,7 @@
     <a href="#step-5">5. PR Summary API</a>
     <a href="#step-6">6. Private MCP</a>
     <a href="#step-7">7. Offline Licensing</a>
+    <a href="#step-8">8. Backup &amp; Upgrade</a>
   </div>
 
   <h2 id="step-1">1. Start ShardPulse in Your Own VPC (Docker)</h2>
@@ -149,6 +150,42 @@ curl -sS -H "Authorization: Bearer $SHARDPULSE_API_TOKEN" \
 
   <h2 id="step-7">7. Offline Ed25519 License Activation &amp; Renewals</h2>
   <p>After purchasing Team or Business, paste your signed <code>SP1...</code> key into the <strong>License &amp; MCP</strong> tab in the dashboard (or pass via <code>SHARDPULSE_LICENSE_KEY</code> env var). Keys verify 100% offline with zero phone-home traffic and include a <strong>14-day renewal grace buffer</strong>; each monthly renewal automatically emails a refreshed offline key you can drop in without downtime.</p>
+
+  <h2 id="step-8">8. Safe Backups, Restore &amp; Upgrades (SQLite WAL)</h2>
+  <div class="callout">
+    <strong>Never run <code>cp</code> on a live SQLite WAL database.</strong> Copying <code>shardpulse.sqlite</code> while the server is running omits uncheckpointed frames in <code>.sqlite-wal</code> and can corrupt your visual baselines and run history.
+  </div>
+  <p><strong>Online SQLite backup (zero downtime):</strong></p>
+  <div class="code-wrap"><pre><code># 1. Create a consistent online snapshot via Node 24 native SQLite VACUUM INTO
+docker exec shardpulse node --disable-warning=ExperimentalWarning -e "
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync('/data/shardpulse.sqlite');
+  db.exec(\"VACUUM INTO '/data/shardpulse-backup.sqlite'\");
+  db.close();
+"
+docker cp shardpulse:/data/shardpulse-backup.sqlite ./shardpulse-backup.sqlite
+docker exec shardpulse rm -f /data/shardpulse-backup.sqlite
+
+# 2. Verify snapshot integrity before archiving
+node --disable-warning=ExperimentalWarning -e "
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync('./shardpulse-backup.sqlite', { readOnly: true });
+  console.log(db.prepare('PRAGMA integrity_check').get());
+  db.close();
+"</code></pre><button class="copy-pre">Copy</button></div>
+  <p><strong>Full data + artifact volume backup / restore (recommended before major upgrades):</strong></p>
+  <div class="code-wrap"><pre><code># Stop briefly for atomic snapshot of SQLite + /data/artifacts PNG/trace files
+docker stop shardpulse
+docker run --rm -v shardpulse_data:/data -v "$PWD":/backup alpine \
+  tar czf /backup/shardpulse-data-$(date +%F).tar.gz -C /data .
+docker start shardpulse
+
+# Upgrade / rollback cleanly (always pin a commit SHA tag for production rollbacks)
+docker pull ghcr.io/andy27149/shardpulse:latest
+docker rm -f shardpulse
+docker run -d --name shardpulse -p 4100:4100 -v shardpulse_data:/data \
+  -e SHARDPULSE_API_TOKEN=change-me-in-production \
+  ghcr.io/andy27149/shardpulse:latest</code></pre><button class="copy-pre">Copy</button></div>
 
   <footer>
     <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">

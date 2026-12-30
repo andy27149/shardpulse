@@ -1,17 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-ShardPulse-Commercial
 import crypto from 'node:crypto';
-import { ensureDefaultProject } from '../db.mjs';
+import { ensureDefaultProject, withWriteTransaction } from '../db.mjs';
 
 const DEFAULT_SPEC_ESTIMATE_MS = 10_000;
 const EWMA_ALPHA = 0.35;
-
-function safeRollback(db) {
-  try {
-    db.exec('ROLLBACK');
-  } catch {
-    // ignore if transaction already rolled back
-  }
-}
 
 /**
  * Registers or joins a CI run idempotently (multiple CI matrix workers can call this
@@ -33,8 +25,7 @@ export function registerRun(db, {
   const uniqueSpecs = [...new Set(specs.map((s) => String(s).trim()).filter(Boolean))];
   const now = Date.now();
 
-  db.exec('BEGIN IMMEDIATE');
-  try {
+  return withWriteTransaction(db, () => {
     let run = db.prepare(
       'SELECT * FROM runs WHERE project_id = ? AND ci_build_id = ?'
     ).get(projectId, ciBuildId);
@@ -79,12 +70,8 @@ export function registerRun(db, {
       run = db.prepare('SELECT * FROM runs WHERE id = ?').get(run.id);
     }
 
-    db.exec('COMMIT');
     return run;
-  } catch (err) {
-    safeRollback(db);
-    throw err;
-  }
+  });
 }
 
 /**
@@ -121,8 +108,7 @@ export function claimNextSpecs(db, {
   }
   const safeBatch = Math.max(1, Math.min(20, Number(batchSize) || 1));
 
-  db.exec('BEGIN IMMEDIATE');
-  try {
+  return withWriteTransaction(db, () => {
     reclaimStaleLeases(db, runId, leaseTimeoutMs, now);
 
     // Enforce concurrent worker AND active-lease cap on Community edition so sharing a workerId
@@ -134,7 +120,6 @@ export function claimNextSpecs(db, {
       `).all(runId).map((r) => r.worker_id);
 
       if (!distinctWorkers.includes(workerId) && distinctWorkers.length >= maxConcurrentWorkers) {
-        safeRollback(db);
         throw Object.assign(
           new Error(`Community edition supports up to ${maxConcurrentWorkers} concurrent sharding workers per run. Activate a Team ($99/mo) license for unlimited workers and dynamic LPT sharding.`),
           { statusCode: 403 }
@@ -145,7 +130,6 @@ export function claimNextSpecs(db, {
         "SELECT COUNT(*) AS cnt FROM shard_tasks WHERE run_id = ? AND status = 'leased'"
       ).get(runId)?.cnt || 0;
       if (activeLeased >= maxConcurrentWorkers) {
-        safeRollback(db);
         throw Object.assign(
           new Error(`Community edition supports up to ${maxConcurrentWorkers} concurrently leased specs per run. Activate a Team ($99/mo) license for unlimited concurrency.`),
           { statusCode: 403 }
@@ -201,7 +185,6 @@ export function claimNextSpecs(db, {
       WHERE run_id = ?
     `).get(runId);
 
-    db.exec('COMMIT');
     return {
       tasks: leased,
       queue: {
@@ -210,10 +193,7 @@ export function claimNextSpecs(db, {
         completed: remainingRow?.completed || 0,
       },
     };
-  } catch (err) {
-    safeRollback(db);
-    throw err;
-  }
+  });
 }
 
 /**
@@ -241,8 +221,7 @@ export function completeSpecTask(db, {
 }) {
   const safeDuration = Math.max(1, Math.round(Number(actualMs) || 1));
 
-  db.exec('BEGIN IMMEDIATE');
-  try {
+  return withWriteTransaction(db, () => {
     const run = db.prepare('SELECT * FROM runs WHERE id = ?').get(runId);
     if (!run) {
       throw Object.assign(new Error(`Run not found: ${runId}`), { statusCode: 404 });
@@ -293,13 +272,8 @@ export function completeSpecTask(db, {
       `).run(counts.done || 0, allDone ? 1 : 0, allDone ? 1 : 0, now, runId);
     }
 
-    const updatedRun = db.prepare('SELECT * FROM runs WHERE id = ?').get(runId);
-    db.exec('COMMIT');
-    return updatedRun;
-  } catch (err) {
-    safeRollback(db);
-    throw err;
-  }
+    return db.prepare('SELECT * FROM runs WHERE id = ?').get(runId);
+  });
 }
 
 /**

@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { withWriteTransaction } from './db.mjs';
 
 /**
  * Safe local disk artifact storage with streaming upload/download,
@@ -203,14 +204,9 @@ export function pruneExpiredData(db, artifactStore, retentionDays = 30, now = Da
   let prunedArtifacts = 0;
   if (disposableArts.length > 0) {
     const delArt = db.prepare('DELETE FROM artifacts WHERE id = ?');
-    db.exec('BEGIN IMMEDIATE');
-    try {
+    withWriteTransaction(db, () => {
       for (const a of disposableArts) delArt.run(a.id);
-      db.exec('COMMIT');
-    } catch (err) {
-      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
-      throw err;
-    }
+    });
     for (const a of disposableArts) {
       if (artifactStore.delete(a.storage_key)) prunedArtifacts += 1;
     }
@@ -225,14 +221,9 @@ export function pruneExpiredData(db, artifactStore, retentionDays = 30, now = Da
 
   if (oldRuns.length > 0) {
     const delRun = db.prepare('DELETE FROM runs WHERE id = ?');
-    db.exec('BEGIN IMMEDIATE');
-    try {
+    withWriteTransaction(db, () => {
       for (const r of oldRuns) delRun.run(r.id);
-      db.exec('COMMIT');
-    } catch (err) {
-      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
-      throw err;
-    }
+    });
   }
 
   const sweptTemps = artifactStore.sweepStaleTempFiles?.(3_600_000, now) || 0;

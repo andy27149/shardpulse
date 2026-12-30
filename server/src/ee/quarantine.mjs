@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-ShardPulse-Commercial
 import crypto from 'node:crypto';
-
-function safeRollback(db) {
-  try {
-    db.exec('ROLLBACK');
-  } catch {
-    // ignore if transaction already closed
-  }
-}
+import { withWriteTransaction } from '../db.mjs';
 
 /**
  * Deterministic fingerprint for a test across runs (specFile + full title).
@@ -107,8 +100,7 @@ export function recordTestResults(db, {
   const inserted = [];
   const newlyQuarantined = [];
 
-  db.exec('BEGIN IMMEDIATE');
-  try {
+  return withWriteTransaction(db, () => {
     for (const item of results) {
       const specFile = String(item.specFile || '').trim();
       const testTitle = String(item.testTitle || '').trim();
@@ -197,7 +189,6 @@ export function recordTestResults(db, {
       runId
     );
 
-    db.exec('COMMIT');
     return {
       inserted,
       newlyQuarantined,
@@ -210,10 +201,7 @@ export function recordTestResults(db, {
         ciShouldPass: (agg?.hard_failed || 0) === 0,
       },
     };
-  } catch (err) {
-    safeRollback(db);
-    throw err;
-  }
+  });
 }
 
 export function setManualQuarantine(db, { projectId, specFile, testTitle, reason = 'Manual quarantine', quarantined = true }) {

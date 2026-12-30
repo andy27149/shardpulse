@@ -186,6 +186,26 @@ export function createShardPulseApp(options = {}) {
 
   let activeVisualDiffs = 0;
 
+  // Per-IP login brute-force rate limiter (10 failed attempts / 5 min window)
+  const LOGIN_MAX_FAILS = Math.max(1, Number(options.loginMaxFailures || 10));
+  const LOGIN_WINDOW_MS = Math.max(1_000, Number(options.loginWindowMs || 5 * 60_000));
+  const loginAttempts = new Map();
+
+  function getClientIp(req) {
+    if (trustProxy) {
+      const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+      if (fwd) return fwd.slice(0, 64);
+    }
+    return String(req.socket?.remoteAddress || 'unknown').slice(0, 64);
+  }
+
+  function pruneLoginBuckets(now) {
+    if (loginAttempts.size < 1000) return;
+    for (const [k, v] of loginAttempts) {
+      if (now >= v.resetAt) loginAttempts.delete(k);
+    }
+  }
+
   const sessionSecret = apiToken
     ? crypto.createHmac('sha256', 'shardpulse-cookie-v1').update(apiToken).digest('hex')
     : '';
@@ -327,13 +347,27 @@ export function createShardPulseApp(options = {}) {
         if (!checkSameOriginCsrf(req, baseUrl, 'cookie')) {
           return sendJson(res, 403, { error: 'Cross-site request blocked' });
         }
+        const now = Date.now();
+        pruneLoginBuckets(now);
+        const clientIp = getClientIp(req);
+        const bucket = loginAttempts.get(clientIp);
+        if (bucket && now < bucket.resetAt && bucket.count >= LOGIN_MAX_FAILS) {
+          const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+          return sendJson(res, 429, { error: 'Too many failed login attempts. Try again later.' }, { 'retry-after': String(retryAfterSec) });
+        }
         const body = await readJson(req);
         if (!apiToken) {
           return sendJson(res, 200, { authenticated: true, authEnabled: false });
         }
         if (!body.token || !constantTimeEquals(body.token, apiToken)) {
+          if (!bucket || now >= bucket.resetAt) {
+            loginAttempts.set(clientIp, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+          } else {
+            bucket.count += 1;
+          }
           return sendJson(res, 401, { error: 'Invalid API token' });
         }
+        loginAttempts.delete(clientIp);
         const secureAttr = baseUrl.startsWith('https://') ? '; Secure' : '';
         const cookie = `${SESSION_COOKIE_NAME}=${makeSessionCookieValue()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800${secureAttr}`;
         return sendJson(res, 200, { authenticated: true, authEnabled: true }, { 'set-cookie': cookie });
