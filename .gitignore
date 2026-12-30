@@ -7,3 +7,4 @@ node_modules/
 *.pem
 .env
 .env.local
+wrangler.prod.toml
