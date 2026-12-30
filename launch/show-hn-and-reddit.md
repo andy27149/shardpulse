@@ -21,19 +21,25 @@ I've been managing software engineering teams for 20 years, and one recurring CI
 So I built **ShardPulse** — an open-core, single-container self-hosted Playwright orchestrator with **zero external server runtime npm dependencies** (built on Node's native `node:sqlite` WAL + `node:crypto` Ed25519 + pure-Node perceptual YIQ PNG diffing + pre-bundled same-origin Playwright Trace Viewer).
 
 **What it does:**
-- **Dynamic Duration-Based Sharding (LPT):** Tracks EWMA historical spec durations and leases the slowest specs first across any CI matrix (GitHub Actions, GitLab CI, CircleCI, K8s). Supports true multi-spec `--batch` invocations to amortize `globalSetup`, plus worker heartbeats + stale lease recovery if a spot runner dies mid-run.
+- **Dynamic Duration-Based Sharding (LPT + Smart `--batch auto`):** Tracks EWMA historical spec durations and leases the slowest specs first across any CI matrix (GitHub Actions, GitLab CI, CircleCI, K8s). Smart `--batch auto` (default) keeps heavy specs solo so they parallelize immediately while automatically packing fast specs into one Playwright invocation to avoid per-spec Chromium cold-start overhead—plus worker heartbeats & stale lease recovery if a spot runner dies mid-run.
 - **Self-Hosted Visual Regression Approval:** Pure-Node perceptual YIQ PNG diff engine with Side-by-Side, Curtain Swipe, Onion Skin, and 1-click baseline approval—zero screenshots leaving your VPC.
-- **Automated Flaky Quarantine + Same-Origin Trace Viewer + Local MCP:** Auto-quarantines chronic flakes, opens `trace.zip` inline same-origin, and exposes a private `/mcp` endpoint for Claude Code / Cursor.
+- **Automated Flaky Quarantine + Same-Origin Trace Viewer + Drop-In PR Comment Action + Local MCP:** Auto-quarantines chronic flakes, opens `trace.zip` inline same-origin, posts idempotent PR summary comments via `andy27149/shardpulse/.github/actions/pr-comment@main`, and exposes a private `/mcp` endpoint for Claude Code / Cursor.
 
 **Open-core licensing (transparent upfront):**
 - **Community ($0 forever, including internal commercial use):** MIT server core + MIT `@shardpulse/playwright` client, same-origin Trace Viewer, up to 2 projects, 2 concurrent sharding workers, and 25 visual baselines per instance.
 - **Team ($99/mo flat per instance) / Business ($249/mo up to 5 instances):** Commercial `server/src/ee/` license unlocking unlimited concurrent workers + LPT sharding, flaky auto-quarantine, local MCP, and 500 / unlimited visual baselines via offline Ed25519 keys.
 
-**Reproducible 4-worker scheduling benchmark (`npm run benchmark`, 32 simulated 1:50 time-scaled skewed specs over live HTTP leasing + SQLite WAL):**
-- Static Alphabetical (`1/4..4/4`): **5,870 ms** (worker times `[5870, 1888, 550, 330]`, **36.8%** balance efficiency)
-- ShardPulse Dynamic Cold Run: **2,279 ms** (**98.4%** balance, **-61.2%** wall-clock time)
-- ShardPulse Dynamic LPT Warm Run: **2,214 ms** (**99.9%** balance, **-62.3%** wall-clock time)
-- Measured idle/sharding server RSS during the run: **~77 MB** *(real-world savings depend on suite duration skew and `globalSetup` cost; pass `--batch` for suites with heavy setup)*.
+**Two reproducible benchmarks (full transparency):**
+1. **Real Chromium + Fresh-Docker CI E2E (`scripts/ci-fresh-docker-e2e.mjs`, 6 genuinely skewed browser specs, 2 workers, GitHub Actions run `52779347064`):**
+   - Static `1/2..2/2`: **10,829 ms** (`shard1=10,829ms`, `shard2=2,237ms`)
+   - ShardPulse `--batch auto` Cold Run: **9,833 ms** (`w1=9,833ms`, `w2=9,756ms`, **-9.2%**)
+   - ShardPulse `--batch auto` Warm Run: **8,682 ms** (`w1=8,682ms`, `w2=7,004ms`, **80.7%** min/max balance, **-19.8%** real Chromium speedup!)
+   - *(Note: On even smaller suites with `<2s` specs, forcing `--batch 1` hurts because of Chromium cold-start overhead—that's exactly why we ship `--batch auto` by default.)*
+2. **4-worker scheduling math benchmark (`npm run benchmark`, 32 simulated 1:50 time-scaled skewed specs over live HTTP leasing + SQLite WAL):**
+   - Static Alphabetical (`1/4..4/4`): **5,870 ms** (worker times `[5870, 1888, 550, 330]`, **36.8%** balance efficiency)
+   - ShardPulse Dynamic Cold Run: **2,279 ms** (**98.4%** balance, **-61.2%** wall-clock time)
+   - ShardPulse Dynamic LPT Warm Run: **2,214 ms** (**99.9%** balance, **-62.3%** wall-clock time)
+   - Measured idle/sharding server RSS during the run: **~77 MB**.
 
 Try the 5-second seeded demo locally (`npm run demo`) or pull the `amd64`/`arm64` container:
 - GitHub: https://github.com/andy27149/shardpulse
@@ -57,14 +63,16 @@ Free open-source viewers (like `Kinora` or `playwright-reports-server`) are grea
 
 **Key design choices:**
 - Runs on **~77 MB idle/sharding RAM** via a single `amd64`/`arm64` Docker container with **zero third-party server runtime npm dependencies** (Node 24 native SQLite WAL).
-- **Dynamic LPT queue + true `--batch` support:** Workers lease slowest specs first based on EWMA timings, pass batched specs to one Playwright invocation (amortizing `globalSetup`), and reclaim stale leases if a spot runner dies.
+- **Dynamic LPT queue + smart `--batch auto` (default):** Workers lease slowest specs first based on EWMA timings, keep heavy specs solo so they parallelize immediately, pack fast specs into one Playwright invocation to kill Chromium cold-start overhead, and reclaim stale leases if a spot runner dies.
 - **Self-hosted Visual Diff Approval:** Pure-Node YIQ perceptual PNG diffing with Side-by-Side, Curtain Swipe, Onion Skin, and 1-click baseline promotion.
-- **Zero-download Trace Viewer + optional local MCP endpoint** for Claude Code / Cursor.
+- **Zero-download Trace Viewer + drop-in GitHub PR Comment Action + optional local MCP endpoint** for Claude Code / Cursor.
 
 **Open-core note (full transparency):**
 The Playwright client (`@shardpulse/playwright`) and server core are MIT, with a free forever Community tier (2 projects, 2 concurrent workers, 25 visual baselines, same-origin Trace Viewer). Commercial modules in `server/src/ee/` (unlimited workers + LPT, auto-quarantine, local MCP, 500+ visual baselines) are $99/mo flat per instance via offline Ed25519 keys.
 
-In the repo's reproducible 4-worker scheduling benchmark (`npm run benchmark`, 32 simulated 1:50 time-scaled skewed specs over real HTTP leasing + SQLite WAL), static alphabetical sharding had **36.8%** worker balance (5,870 ms) vs **99.9%** balance (2,214 ms, **-62.3%**) with ShardPulse LPT. Real-world speedup varies by suite skew and `globalSetup` overhead.
+**Real numbers (zero smoke & mirrors):**
+- **Real Chromium + Fresh-Docker CI E2E (6 skewed browser specs, 2 workers, run `52779347064`):** static `1/2..2/2` took **10,829 ms** (`10,829ms` vs `2,237ms`) vs **8,682 ms** with `--batch auto` (**-19.8%** real speedup, **80.7%** min/max balance).
+- **4-worker scheduling benchmark (`npm run benchmark`, 32 simulated 1:50 time-scaled specs over live HTTP leasing + SQLite WAL):** **36.8%** static balance (5,870 ms) vs **99.9%** balance (2,214 ms, **-62.3%**) with ShardPulse LPT.
 
 You can run `npm run demo` for a 5-second seeded local tour with live visual diffs and shard timelines:
 - GitHub: https://github.com/andy27149/shardpulse
