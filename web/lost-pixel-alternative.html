@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Self-Hosted Lost Pixel Alternative (2026) — ShardPulse</title>
+  <meta name="description" content="Migrating off archived Lost Pixel? ShardPulse delivers zero-cloud perceptual visual diff approval, 1-click baseline updates, and dynamic Playwright CI sharding in one lightweight Docker container." />
+  <link rel="canonical" href="https://shardpulse.dev/lost-pixel-alternative" />
+  <meta property="og:title" content="Self-Hosted Lost Pixel Alternative (2026) — ShardPulse" />
+  <meta property="og:description" content="Zero-cloud visual diff approval + Playwright dynamic sharding in a single self-hosted Docker container (~77 MB RSS, zero telemetry)." />
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="https://shardpulse.dev/lost-pixel-alternative" />
+  <meta property="og:image" content="https://shardpulse.dev/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Self-Hosted Lost Pixel Alternative (2026) — ShardPulse" />
+  <meta name="twitter:description" content="Zero-cloud visual diff approval + Playwright dynamic sharding in a single self-hosted Docker container (~77 MB RSS, zero telemetry)." />
+  <meta name="twitter:image" content="https://shardpulse.dev/og-card.png" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23090d14'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%2338bdf8'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #090d14;
+      --surface: #111827;
+      --surface-2: #172033;
+      --border: #233048;
+      --text: #eef4fc;
+      --muted: #93a4bd;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --pink: #ff2e88;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); line-height: 1.65; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .container { max-width: 1020px; margin: 0 auto; padding: 0 24px; }
+    nav { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 12px; }
+    .logo { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; color: var(--text); }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    .nav-links { display: flex; gap: 18px; align-items: center; font-size: 14px; flex-wrap: wrap; }
+    .hero { padding: 52px 0 36px; }
+    .pill { display: inline-block; font-family: var(--mono); font-size: 12px; color: var(--pink); background: rgba(255,46,136,0.1); border: 1px solid rgba(255,46,136,0.35); padding: 4px 12px; border-radius: 999px; margin-bottom: 16px; }
+    h1 { font-size: clamp(28px, 4.4vw, 44px); line-height: 1.15; letter-spacing: -0.03em; margin: 0 0 16px; }
+    .lead { font-size: 17px; color: var(--muted); max-width: 820px; margin: 0 0 24px; }
+    .cta-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn { padding: 12px 20px; border-radius: 8px; font-weight: 700; font-size: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); display: inline-block; cursor: pointer; }
+    .btn.primary { background: var(--accent); color: #05131f; border-color: var(--accent); }
+    section { padding: 40px 0; border-top: 1px solid var(--border); }
+    h2 { font-size: 26px; letter-spacing: -0.02em; margin: 0 0 12px; }
+    h3 { font-size: 18px; margin: 24px 0 8px; }
+    p { color: #dbe5f3; margin: 0 0 14px; }
+    ul { color: var(--muted); padding-left: 20px; margin: 0 0 16px; }
+    li { margin-bottom: 8px; }
+    .callout { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; padding: 16px 20px; margin: 18px 0; font-size: 14.5px; color: #dbeafe; }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); margin: 18px 0; }
+    table { width: 100%; border-collapse: collapse; min-width: 680px; }
+    th, td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; font-size: 13.5px; vertical-align: top; }
+    th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; background: var(--surface-2); }
+    .code-wrap { position: relative; margin: 12px 0 18px; }
+    pre { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 76px 16px 16px; overflow-x: auto; font-size: 13px; color: #cbd5e1; margin: 0; font-family: var(--mono); }
+    .copy-pre { position: absolute; top: 10px; right: 10px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .copy-pre:hover { border-color: var(--accent); }
+    code { font-family: var(--mono); font-size: 0.92em; }
+    .note { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+    footer { border-top: 1px solid var(--border); padding: 34px 0 54px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 12px; }
+    .footer-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+    .footer-links { display: flex; gap: 16px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <nav>
+      <a class="logo" href="/"><span class="dot"></span> ShardPulse</a>
+      <div class="nav-links">
+        <a href="/#preview">Live Preview</a>
+        <a href="/#benchmark">Benchmark</a>
+        <a href="/vs-currents">vs Currents.dev</a>
+        <a href="/#pricing">Pricing</a>
+        <a href="/docs">Docs</a>
+        <a href="https://github.com/andy27149/shardpulse" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <div class="pill">Lost Pixel Archived April 2026 &bull; Zero-Cloud Replacement</div>
+      <h1>Self-Hosted Lost Pixel Alternative (2026): Visual Diff Approval + Dynamic Playwright Sharding</h1>
+      <p class="lead">Following Lost Pixel's April 2026 shutdown (as its founding team joined Figma and its GitHub repository was archived), engineering teams running visual regression tests no longer have a lightweight self-hosted default. <strong>ShardPulse</strong> brings perceptual YIQ visual diff approval and dynamic Playwright CI sharding into one self-hosted Docker container (~77 MB RSS, zero telemetry, zero external server runtime npm dependencies).</p>
+      <div class="cta-row">
+        <a class="btn primary" href="/docs">Try Free in 30s (Docker Quickstart)</a>
+        <a class="btn" href="https://www.creem.io/product/prod_9yKr6FLLOpCaCAelHLAsH" target="_blank" rel="noopener">Buy Team License ($99/mo)</a>
+        <a class="btn" href="/#preview">Live Interactive Preview</a>
+      </div>
+    </header>
+
+    <section>
+      <h2>Why Teams Are Moving Off Archived Lost Pixel</h2>
+      <p>With <code>lost-pixel/lost-pixel</code> read-only and its hosted cloud sunsetted, teams are stuck choosing between two frustrating compromises:</p>
+      <ul>
+        <li><strong>Cloud-only screenshot SaaS (<code>Percy</code>, <code>Chromatic</code>):</strong> Free tiers cap out at 5,000 snapshots/month, paid plans start around <strong>$179–$199+/mo</strong> with metered overages, and staging screenshots leave your VPC for third-party servers.</li>
+        <li><strong>Binary snapshots in Git (<code>toHaveScreenshot()</code>) or heavy OSS stacks:</strong> Committing <code>.png</code> files bloats repository history, triggers Linux/macOS font drift, and lacks a browser-based PR approval workflow—while full multi-service viewers require maintaining Postgres, Redis, and S3.</li>
+      </ul>
+      <div class="callout">
+        <strong>ShardPulse stays boring, private, and self-contained:</strong> One Node + SQLite (WAL) container with a pure-Node perceptual YIQ PNG diff engine. Start free forever on Community (up to 2 projects, 2 concurrent workers, 25 visual baselines), then drop in an offline Ed25519 <code>SP1...</code> key anytime with zero migration.
+      </div>
+    </section>
+
+    <section>
+      <h2>Side-by-Side Comparison (Verified Dec 2026)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Capability</th>
+              <th>ShardPulse Team ($99/mo)</th>
+              <th>ShardPulse Business ($249/mo)</th>
+              <th>Percy / Chromatic</th>
+              <th>Playwright <code>toHaveScreenshot()</code></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Deployment</strong></td>
+              <td>Self-Hosted Docker (1 instance)</td>
+              <td>Self-Hosted / Air-Gapped (up to 5 instances)</td>
+              <td>Cloud SaaS only</td>
+              <td>Git Repo Binaries</td>
+            </tr>
+            <tr>
+              <td><strong>Per-Screenshot Fees</strong></td>
+              <td><strong>$0</strong> (up to 500 baselines / instance)</td>
+              <td><strong>$0</strong> (Unlimited baselines)</td>
+              <td>Free up to 5k/mo; paid from $179–$199+/mo</td>
+              <td>Free (bloats Git)</td>
+            </tr>
+            <tr>
+              <td><strong>Visual Diff Modes</strong></td>
+              <td>Side-by-Side, Curtain Swipe, Onion Skin</td>
+              <td>Side-by-Side, Curtain Swipe, Onion Skin</td>
+              <td>Side-by-Side / Overlay</td>
+              <td>Local CLI HTML only</td>
+            </tr>
+            <tr>
+              <td><strong>1-Click Baseline Approval</strong></td>
+              <td>Yes (Single &amp; Bulk per Run)</td>
+              <td>Yes (Single &amp; Bulk per Run)</td>
+              <td>Yes</td>
+              <td>Manual <code>--update-snapshots</code> + Git push</td>
+            </tr>
+            <tr>
+              <td><strong>Dynamic Playwright Sharding</strong></td>
+              <td><strong>Included</strong> (-62.3% in 4-worker benchmark)</td>
+              <td><strong>Included</strong> (-62.3% in 4-worker benchmark)</td>
+              <td>Not included</td>
+              <td>Static only</td>
+            </tr>
+            <tr>
+              <td><strong>Flaky Auto-Quarantine + Traces</strong></td>
+              <td><strong>Included</strong></td>
+              <td><strong>Included</strong></td>
+              <td>Not included</td>
+              <td>Manual</td>
+            </tr>
+            <tr>
+              <td><strong>Local AI / MCP Integration</strong></td>
+              <td><strong>Included</strong> (<code>/mcp</code> inside VPC)</td>
+              <td><strong>Included</strong> (<code>/mcp</code> inside VPC)</td>
+              <td>Cloud only</td>
+              <td>None</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Competitor pricing and features verified as of December 2026 and subject to vendor changes. Community Free Core includes 2 projects, 2 concurrent workers, and 25 visual baselines forever.</p>
+    </section>
+
+    <section>
+      <h2>2-Minute Migration From Lost Pixel</h2>
+      <h3>1. Launch ShardPulse in your VPC (Docker)</h3>
+      <div class="code-wrap"><pre><code>docker run -d --name shardpulse \
+  -p 4100:4100 \
+  -v shardpulse_data:/data \
+  -e SHARDPULSE_API_TOKEN=change-me-in-production \
+  ghcr.io/andy27149/shardpulse:latest</code></pre><button class="copy-pre">Copy</button></div>
+
+      <h3>2. Install <code>@shardpulse/playwright</code> and capture visual snapshots</h3>
+      <div class="code-wrap"><pre><code>npm install -D @shardpulse/playwright</code></pre><button class="copy-pre">Copy</button></div>
+      <div class="code-wrap"><pre><code>import { test } from '@playwright/test';
+import { captureVisualSnapshot } from '@shardpulse/playwright/visual';
+
+test('checkout page visual check', async ({ page }) =&gt; {
+  await page.goto('/checkout');
+  await captureVisualSnapshot(page, 'checkout-desktop', {
+    fullPage: true,
+    maxDiffRatio: 0.001, // fails CI test on visual regression by default
+  });
+});</code></pre><button class="copy-pre">Copy</button></div>
+      <p><strong>Migrating Storybook shots?</strong> Point Playwright at your local or built Storybook iframe URL (e.g., <code>/iframe.html?id=...</code>) and call <code>captureVisualSnapshot</code> per story—you keep your exact Chromium rendering inside CI without pinning an archived <code>lost-pixel</code> package.</p>
+
+      <h3>3. Review and approve baselines inside your own browser</h3>
+      <p>Open <code>http://localhost:4100</code>, switch to the <strong>Visual Diffs</strong> tab, inspect changes with <strong>Side-by-Side</strong>, <strong>Curtain Swipe</strong>, or <strong>Onion Skin</strong>, and click <strong>Approve</strong> (single or bulk per run)—with zero screenshots leaving your infrastructure.</p>
+
+      <div class="cta-row" style="margin-top:26px;">
+        <a class="btn primary" href="/docs">Open Full Quickstart Docs</a>
+        <a class="btn" href="https://www.creem.io/product/prod_9yKr6FLLOpCaCAelHLAsH" target="_blank" rel="noopener">Buy Team ($99/mo)</a>
+        <a class="btn" href="https://www.creem.io/product/prod_1wsUhcugZVvUm7WbjaYRcl" target="_blank" rel="noopener">Buy Business ($249/mo)</a>
+      </div>
+      <p class="note" style="margin-top:16px;">
+        <strong>Billing disclosure:</strong> Paid plans renew monthly until canceled via your Creem customer portal. Payments and applicable VAT/sales tax are processed by our Merchant of Record, <strong>Creem (Armitage Labs O&Uuml;)</strong>. Subject to our <a href="/terms">Terms of Service</a> and <a href="/refund">14-Day Refund Policy</a> (initial purchases).
+      </p>
+    </section>
+
+    <footer>
+      <div class="footer-row">
+        <div>&copy; 2026 Ruixin Yang (trading as ShardPulse). Support: <a href="mailto:support@shardpulse.dev">support@shardpulse.dev</a></div>
+        <div class="footer-links">
+          <a href="/">Home</a>
+          <a href="/docs">Docs</a>
+          <a href="/vs-currents">vs Currents.dev</a>
+          <a href="/terms">Terms</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/refund">Refund Policy</a>
+        </div>
+      </div>
+      <div style="font-size:12px;color:#64748b;">
+        ShardPulse is an independent third-party product and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation. Playwright is a trademark of Microsoft Corporation. All other product names and trademarks are the property of their respective owners.
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    document.querySelectorAll('.copy-pre').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const code = btn.previousElementSibling?.textContent || '';
+        try {
+          await navigator.clipboard.writeText(code);
+          btn.textContent = 'Copied ✓';
+          setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
+        } catch { /* ignore */ }
+      });
+    });
+  </script>
+</body>
+</html>
