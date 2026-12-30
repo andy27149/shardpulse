@@ -1,8 +1,8 @@
 # `@shardpulse/playwright`
 
-Drop-in dynamic duration-based CI sharding runner, Playwright custom reporter, and zero-cloud visual regression snapshot helper for self-hosted [ShardPulse](https://shardpulse.dstchecker.com) servers.
+Drop-in dynamic duration-based CI sharding runner, Playwright custom reporter, and zero-cloud visual regression snapshot helper for self-hosted [ShardPulse](https://shardpulse.dev) servers.
 
-- **Website & Docs:** https://shardpulse.dstchecker.com/docs
+- **Website & Docs:** https://shardpulse.dev/docs
 - **GitHub & Docker Image:** https://github.com/andy27149/shardpulse
 
 ## Install

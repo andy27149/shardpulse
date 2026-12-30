@@ -2,8 +2,8 @@
 
 **Self-hosted Playwright dynamic sharding orchestrator, visual regression diff approval (zero-cloud replacement for shut-down Lost Pixel and metered cloud tools), flaky test auto-quarantine, embedded same-origin Trace Viewer, and private local MCP server — in one lightweight Docker container with zero external server runtime npm dependencies.**
 
-- **Website & Interactive Preview:** https://shardpulse.dstchecker.com
-- **Quickstart Docs:** https://shardpulse.dstchecker.com/docs
+- **Website & Interactive Preview:** https://shardpulse.dev
+- **Quickstart Docs:** https://shardpulse.dev/docs
 - **Container Image (`amd64` + `arm64`):** `ghcr.io/andy27149/shardpulse:latest`
 - **Playwright Client (MIT):** `npm install -D @shardpulse/playwright`
 

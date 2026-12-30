@@ -5,8 +5,8 @@ compatibility_date = "2026-01-01"
 [vars]
 CREEM_PRODUCT_TEAM = "prod_9yKr6FLLOpCaCAelHLAsH"
 CREEM_PRODUCT_BUSINESS = "prod_1wsUhcugZVvUm7WbjaYRcl"
-BILLING_FROM_EMAIL = "ShardPulse <licenses@shardpulse.dstchecker.com>"
-SHARDPULSE_DOCS_URL = "https://shardpulse.dstchecker.com/docs"
+BILLING_FROM_EMAIL = "ShardPulse <licenses@shardpulse.dev>"
+SHARDPULSE_DOCS_URL = "https://shardpulse.dev/docs"
 
 # Bind your D1 database after running: wrangler d1 create shardpulse-billing
 # [[d1_databases]]

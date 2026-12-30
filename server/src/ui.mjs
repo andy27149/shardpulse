@@ -220,7 +220,7 @@ export function renderDashboardHtml() {
       <div class="card" style="margin-bottom:16px;">
         <div class="section-title">
           <span>Offline Ed25519 License Status</span>
-          <a id="upgradeCtaLink" class="btn primary hidden" href="https://shardpulse.dstchecker.com/#pricing" target="_blank" rel="noopener">Get Team / Business Key</a>
+          <a id="upgradeCtaLink" class="btn primary hidden" href="https://shardpulse.dev/#pricing" target="_blank" rel="noopener">Get Team / Business Key</a>
         </div>
         <div id="licenseQuotaGrid" class="quota-grid"></div>
         <details style="margin-bottom:12px;">

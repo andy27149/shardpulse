@@ -136,7 +136,7 @@ function safeRollback(db) {
  */
 export async function deliverLicenseEmail(issued, {
   resendApiKey = process.env.RESEND_API_KEY || '',
-  fromEmail = process.env.BILLING_FROM_EMAIL || 'ShardPulse <licenses@shardpulse.dstchecker.com>',
+  fromEmail = process.env.BILLING_FROM_EMAIL || 'ShardPulse <licenses@shardpulse.dev>',
   bccEmail = process.env.BILLING_BCC_EMAIL || '',
 } = {}) {
   if (!resendApiKey || !issued?.email) {
@@ -157,7 +157,7 @@ export async function deliverLicenseEmail(issued, {
       '1. Docker env: SHARDPULSE_LICENSE_KEY="' + issued.licenseKey + '"',
       '2. Or paste into the License & MCP tab on your ShardPulse dashboard.',
       '',
-      'Docs: https://shardpulse.dstchecker.com/docs',
+      'Docs: https://shardpulse.dev/docs',
     ].join('\n'),
   };
   if (bccEmail) payload.bcc = [bccEmail];

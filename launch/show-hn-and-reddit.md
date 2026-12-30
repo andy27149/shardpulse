@@ -37,7 +37,7 @@ So I built **ShardPulse** — an open-core, single-container self-hosted Playwri
 
 Try the 5-second seeded demo locally (`npm run demo`) or pull the `amd64`/`arm64` container:
 - GitHub: https://github.com/andy27149/shardpulse
-- Interactive Preview & Docs: https://shardpulse.dstchecker.com
+- Interactive Preview & Docs: https://shardpulse.dev
 
 Would love brutal feedback from anyone running large Playwright suites in CI—especially on sharding edge cases (test-level vs file-level splitting, `globalSetup` batching, or GitLab/Buildkite quirks).
 
@@ -68,7 +68,7 @@ In the repo's reproducible 4-worker scheduling benchmark (`npm run benchmark`, 3
 
 You can run `npm run demo` for a 5-second seeded local tour with live visual diffs and shard timelines:
 - GitHub: https://github.com/andy27149/shardpulse
-- Interactive Preview & Docs: https://shardpulse.dstchecker.com
+- Interactive Preview & Docs: https://shardpulse.dev
 
 Happy to answer any architecture questions or hear what CI bottlenecks are hurting your Playwright setup most!
 

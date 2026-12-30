@@ -104,7 +104,7 @@ async function sendResendEmail(env, issued) {
     return { delivered: false, transient: false, reason: env.RESEND_API_KEY ? 'missing_email' : 'no_email_provider' };
   }
   const body = {
-    from: env.BILLING_FROM_EMAIL || 'ShardPulse <licenses@shardpulse.dstchecker.com>',
+    from: env.BILLING_FROM_EMAIL || 'ShardPulse <licenses@shardpulse.dev>',
     to: [issued.email],
     subject: `Your ShardPulse ${issued.tier.toUpperCase()} Offline License Key`,
     text: [
@@ -118,7 +118,7 @@ async function sendResendEmail(env, issued) {
       `1. Docker env: SHARDPULSE_LICENSE_KEY="${issued.licenseKey}"`,
       '2. Or paste into the License & MCP tab on your ShardPulse dashboard.',
       '',
-      `Docs: ${env.SHARDPULSE_DOCS_URL || 'https://shardpulse.dstchecker.com/docs'}`,
+      `Docs: ${env.SHARDPULSE_DOCS_URL || 'https://shardpulse.dev/docs'}`,
     ].join('\n'),
   };
   if (env.BILLING_BCC_EMAIL) body.bcc = [env.BILLING_BCC_EMAIL];
